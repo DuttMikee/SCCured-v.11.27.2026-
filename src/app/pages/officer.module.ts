@@ -1,0 +1,25 @@
+import { CommonModule } from '@angular/common';
+import { NgModule } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
+import { IonicModule } from '@ionic/angular/lazy';
+import { SharedPublicModule } from '../shared/shared-public.module';
+import { AttendancePage } from './attendance.page';
+import { OfficerDashboardPage } from './officer-dashboard.page';
+import { OfficerSchedulePage } from './officer-schedule.page';
+
+@NgModule({
+  declarations: [OfficerDashboardPage, OfficerSchedulePage, AttendancePage],
+  imports: [
+    CommonModule,
+    FormsModule,
+    IonicModule,
+    SharedPublicModule,
+    RouterModule.forChild([
+      { path: 'dashboard', component: OfficerDashboardPage },
+      { path: 'schedule', component: OfficerSchedulePage },
+      { path: 'attendance', component: AttendancePage },
+    ]),
+  ],
+})
+export class OfficerPagesModule {}

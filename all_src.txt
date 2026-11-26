@@ -1,0 +1,1931 @@
+=== C:\SCcured v11.01.2026\src\app\admin\pages\records\records-routing.module.ts ===
+import { NgModule } from '@angular/core';
+import { RouterModule, Routes } from '@angular/router';
+import { RecordsPage } from './records.page';
+
+const routes: Routes = [{ path: '', component: RecordsPage }];
+
+@NgModule({
+  imports: [RouterModule.forChild(routes)],
+  exports: [RouterModule],
+})
+export class RecordsPageRoutingModule {}
+
+=== C:\SCcured v11.01.2026\src\app\admin\pages\records\records.module.ts ===
+import { NgModule } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { IonicModule } from '@ionic/angular/lazy';
+
+import { RecordsPageRoutingModule } from './records-routing.module';
+import { RecordsPage } from './records.page';
+import { SharedModule } from '../../shared/shared.module';
+
+@NgModule({
+  imports: [CommonModule, FormsModule, IonicModule, SharedModule, RecordsPageRoutingModule],
+  declarations: [RecordsPage],
+})
+export class RecordsPageModule {}
+
+=== C:\SCcured v11.01.2026\src\app\admin\pages\records\records.page.html ===
+<app-header title="Records"></app-header>
+
+<ion-content>
+  <div class="page-wrap">
+    <main class="page">
+      <span class="eyebrow">Library administration / Sample workspace</span>
+      <h1 class="page-title">Service records</h1>
+      <p class="page-sub">Review completed duty hours, supporting photos and printable service records.</p>
+
+      <!-- picker -->
+      <section class="card picker">
+        <div class="picker-select">
+          <span class="field-label">Selected student</span>
+          <ion-select
+            class="plv-input"
+            interface="popover"
+            [(ngModel)]="selectedId"
+            aria-label="Selected student"
+          >
+            <ion-select-option *ngFor="let s of data.students" [value]="s.id">
+              {{ s.name }} · {{ s.section }}
+            </ion-select-option>
+          </ion-select>
+        </div>
+        <ion-button fill="outline" class="print" [disabled]="!student" (click)="printCertificate()">
+          <ion-icon slot="start" name="print-outline"></ion-icon>
+          Print certificate / PDF
+        </ion-button>
+      </section>
+
+      <ng-container *ngIf="student">
+        <div class="two-col">
+          <div class="left">
+            <section class="card">
+              <h2>{{ student.name }}</h2>
+              <p class="muted sec">{{ student.section }}</p>
+              <div class="big">{{ hours }} hours</div>
+              <p class="muted">
+                Completed across {{ completed.length }} recorded duty {{ completed.length === 1 ? 'session' : 'sessions' }}.
+              </p>
+
+              <div class="goal-head">
+                <span class="field-label">Social contract hours goal</span>
+                <span class="muted">{{ hours }} / {{ goal }}</span>
+              </div>
+              <ion-progress-bar [value]="hours / goal"></ion-progress-bar>
+              <span class="chip-soft pct">{{ percent }}% complete · {{ remaining }} hours remaining</span>
+            </section>
+
+            <div class="info-box">
+              <ion-icon name="information-circle-outline"></ion-icon>
+              <div>The {{ goal }}-hour goal is for this sample interface only. It does not represent an official PLV duty requirement.</div>
+            </div>
+          </div>
+
+          <section class="card log">
+            <h2>Completed duty log</h2>
+            <p class="muted">Completed sessions</p>
+
+            <ul>
+              <li *ngFor="let d of completed; trackBy: trackById">
+                <div>
+                  <strong>{{ d.date | date: 'd MMM yyyy' }}</strong>
+                  <span class="muted">{{ range }}</span>
+                </div>
+                <span class="badge">{{ d.hours }} h</span>
+                <span class="status">Recorded • Library duty</span>
+              </li>
+              <li *ngIf="completed.length === 0" class="muted empty">No completed sessions yet.</li>
+            </ul>
+
+            <p class="muted foot">Only completed sessions contribute to recorded hours. The PDF uses the selected student's service log.</p>
+          </section>
+        </div>
+
+        <!-- gallery -->
+        <section class="card gallery">
+          <h2>Duty photo gallery</h2>
+          <p class="muted">Documentation representing photos of the student doing library duty.</p>
+
+          <div class="photos">
+            <figure *ngFor="let d of gallery; trackBy: trackById">
+              <div class="ph" [class.has]="d.photo">
+                <img *ngIf="d.photo" [src]="d.photo" alt="Duty photo" />
+                <ng-container *ngIf="!d.photo">
+                  <ion-icon name="camera-outline"></ion-icon>
+                  <span>Duty photo placeholder · No real image</span>
+                </ng-container>
+              </div>
+              <figcaption>
+                <strong>{{ d.date | date: 'd MMM yyyy' }}</strong>
+                <span class="muted">08:00 session · Library duty</span>
+              </figcaption>
+            </figure>
+          </div>
+
+          <input #file type="file" accept="image/*" hidden (change)="onFile($event)" />
+          <ion-button fill="outline" size="small" (click)="file.click()" [disabled]="completed.length === 0">
+            <ion-icon slot="start" name="cloud-upload-outline"></ion-icon>
+            Upload duty photo
+          </ion-button>
+        </section>
+      </ng-container>
+    </main>
+    <app-footer></app-footer>
+  </div>
+</ion-content>
+=== C:\SCcured v11.01.2026\src\app\admin\pages\records\records.page.ts ===
+import { Component } from '@angular/core';
+import { AlertController } from '@ionic/angular';
+import {
+  Duty,
+  GOAL_HOURS,
+  LibraryDataService,
+  SLOT_RANGE,
+  Student,
+  fromKey,
+} from '../../services/library-data.service';
+
+@Component({
+  selector: 'app-records',
+  templateUrl: './records.page.html',
+  styleUrls: ['./records.page.scss'],
+  standalone: false,
+})
+export class RecordsPage {
+  readonly goal = GOAL_HOURS;
+  readonly range = SLOT_RANGE;
+  selectedId: number | null;
+
+  constructor(public data: LibraryDataService, private alerts: AlertController) {
+    const preferred = this.data.students.find((s) => s.name === 'Augustine Simpao');
+    this.selectedId = (preferred ?? this.data.students[0])?.id ?? null;
+  }
+
+  get student(): Student | undefined {
+    return this.selectedId == null ? undefined : this.data.studentById(this.selectedId);
+  }
+
+  get completed(): Duty[] {
+    return this.student ? this.data.completedDuties(this.student.id) : [];
+  }
+
+  get hours(): number {
+    return this.completed.reduce((sum, d) => sum + d.hours, 0);
+  }
+
+  get percent(): number {
+    return Math.min(100, Math.round((this.hours / this.goal) * 100));
+  }
+
+  get remaining(): number {
+    return Math.max(0, this.goal - this.hours);
+  }
+
+  get gallery(): Duty[] {
+    return this.completed.slice(0, 6);
+  }
+
+  trackById(_: number, d: Duty) {
+    return d.id;
+  }
+
+  // ----- photo upload -----
+  async onFile(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+
+    const target = this.completed.find((d) => !d.photo);
+    if (!target) {
+      const a = await this.alerts.create({
+        header: 'No free duty day',
+        message: 'Every recent duty session already has a photo.',
+        buttons: ['OK'],
+      });
+      await a.present();
+      return;
+    }
+
+    const url = await this.downscale(file);
+    this.data.setPhoto(target.id, url);
+  }
+
+  /** Shrink the image so it fits comfortably in localStorage. */
+  private downscale(file: File, maxSide = 900): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(reader.error);
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Could not read image'));
+        img.onload = () => {
+          const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.8));
+        };
+        img.src = reader.result as string;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // ----- certificate / PDF -----
+  async printCertificate() {
+    const s = this.student;
+    if (!s) return;
+
+    const { jsPDF } = await import('jspdf');
+    const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+    const W = doc.internal.pageSize.getWidth();
+    const fmt = (key: string) =>
+      fromKey(key).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+    // header band
+    doc.setFillColor(0, 41, 138);
+    doc.rect(0, 0, W, 90, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(18);
+    doc.text('Pamantasan ng Lungsod ng Valenzuela', W / 2, 42, { align: 'center' });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.text('Student Library Duty Social Contract', W / 2, 62, { align: 'center' });
+
+    // title
+    doc.setTextColor(0, 41, 138);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(22);
+    doc.text('Service Record', W / 2, 150, { align: 'center' });
+
+    doc.setTextColor(30, 41, 59);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(12);
+    doc.text('This record shows the completed library duty hours of', W / 2, 185, { align: 'center' });
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(20);
+    doc.text(s.name, W / 2, 218, { align: 'center' });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(12);
+    doc.text(s.section, W / 2, 238, { align: 'center' });
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.text(
+      `${this.hours} of ${this.goal} hours completed (${this.percent}%)`,
+      W / 2,
+      272,
+      { align: 'center' }
+    );
+
+    // table
+    let y = 320;
+    const left = 70;
+    doc.setFillColor(243, 245, 249);
+    doc.rect(left - 8, y - 16, W - 2 * left + 16, 24, 'F');
+    doc.setFontSize(10);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Date', left, y);
+    doc.text('Time', left + 160, y);
+    doc.text('Hours', left + 330, y);
+    doc.text('Status', left + 390, y);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(30, 41, 59);
+    y += 28;
+    for (const d of this.completed) {
+      if (y > 760) {
+        doc.addPage();
+        y = 70;
+      }
+      doc.text(fmt(d.date), left, y);
+      doc.text(this.range, left + 160, y);
+      doc.text(`${d.hours} h`, left + 330, y);
+      doc.text('Recorded', left + 390, y);
+      doc.setDrawColor(227, 231, 238);
+      doc.line(left - 8, y + 10, W - left + 8, y + 10);
+      y += 28;
+    }
+    if (this.completed.length === 0) {
+      doc.text('No completed duty sessions yet.', left, y);
+    }
+
+    doc.setFontSize(9);
+    doc.setTextColor(100, 116, 139);
+    doc.text(`Generated ${fmt(new Date().toISOString().slice(0, 10))}`, W / 2, 810, {
+      align: 'center',
+    });
+
+    doc.save(`service-record-${s.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`);
+  }
+}
+=== C:\SCcured v11.01.2026\src\app\admin\pages\schedule\schedule-routing.module.ts ===
+import { NgModule } from '@angular/core';
+import { RouterModule, Routes } from '@angular/router';
+import { SchedulePage } from './schedule.page';
+
+const routes: Routes = [{ path: '', component: SchedulePage }];
+
+@NgModule({
+  imports: [RouterModule.forChild(routes)],
+  exports: [RouterModule],
+})
+export class SchedulePageRoutingModule {}
+
+=== C:\SCcured v11.01.2026\src\app\admin\pages\schedule\schedule.module.ts ===
+import { NgModule } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { IonicModule } from '@ionic/angular/lazy';
+
+import { SchedulePageRoutingModule } from './schedule-routing.module';
+import { SchedulePage } from './schedule.page';
+import { SharedModule } from '../../shared/shared.module';
+
+@NgModule({
+  imports: [CommonModule, FormsModule, IonicModule, SharedModule, SchedulePageRoutingModule],
+  declarations: [SchedulePage],
+})
+export class SchedulePageModule {}
+
+=== C:\SCcured v11.01.2026\src\app\admin\pages\schedule\schedule.page.html ===
+<app-header title="Student's Schedule"></app-header>
+
+<ion-content>
+  <div class="page-wrap">
+    <main class="page">
+      <span class="eyebrow">Library administration</span>
+      <h1 class="page-title">Schedule</h1>
+      <p class="page-sub">Review daily reservations and add students to available duty slots.</p>
+
+      <div class="layout">
+        <!-- calendar -->
+        <section class="card">
+          <h2>Duty calendar</h2>
+
+          <div class="month-row">
+            <h3>{{ month | date: 'MMMM yyyy' }}</h3>
+            <div>
+              <ion-button fill="clear" size="small" aria-label="Previous month" (click)="changeMonth(-1)">
+                <ion-icon slot="icon-only" name="chevron-back"></ion-icon>
+              </ion-button>
+              <ion-button fill="clear" size="small" aria-label="Next month" (click)="changeMonth(1)">
+                <ion-icon slot="icon-only" name="chevron-forward"></ion-icon>
+              </ion-button>
+            </div>
+          </div>
+
+          <div class="grid">
+            <div class="dow" *ngFor="let d of weekdays">{{ d }}</div>
+            <div *ngFor="let b of blanks"></div>
+            <button
+              type="button"
+              class="day"
+              *ngFor="let c of cells; trackBy: trackByKey"
+              [class.off]="c.off"
+              [class.sel]="c.key === selectedKey"
+              [class.past]="c.past && !c.off"
+              [disabled]="c.off || c.past"
+              (click)="select(c)"
+            >
+              <span class="num">{{ c.day }}</span>
+              <span class="sub">{{ c.off ? 'Off' : c.booked ? c.booked + '/' + seats : '—' }}</span>
+            </button>
+          </div>
+
+          <p class="muted legend">Booked / total seats · Weekends off · Past dates are unavailable.</p>
+        </section>
+
+        <!-- selected day -->
+        <aside class="card side">
+          <h2>{{ selectedDate | date: 'EEEE, d MMMM' }}</h2>
+          <span class="chip-soft">{{ bookedCount }} / {{ seats }} seats booked</span>
+
+          <span class="field-label top">Duty slot</span>
+          <ion-select class="plv-input" interface="popover" [value]="slot" aria-label="Duty slot">
+            <ion-select-option [value]="slot">{{ slot }}</ion-select-option>
+          </ion-select>
+
+          <div class="seat-head">
+            <span class="field-label">Booked seats</span>
+            <span class="muted">{{ bookedCount }} / {{ seats }}</span>
+          </div>
+          <ion-progress-bar [value]="bookedCount / seats"></ion-progress-bar>
+          <p class="muted avail">{{ free }} {{ free === 1 ? 'seat' : 'seats' }} available · 8-hour slot</p>
+
+          <ul class="booked">
+            <li *ngFor="let b of booked">
+              <div>
+                <strong>{{ b.student.name }}</strong>
+                <span class="muted">{{ b.student.section }} · Reserved</span>
+              </div>
+              <ion-button fill="clear" size="small" color="danger" aria-label="Remove booking" (click)="removeBooking(b.duty.id)">
+                <ion-icon slot="icon-only" name="close"></ion-icon>
+              </ion-button>
+            </li>
+            <li *ngIf="booked.length === 0" class="muted empty">No students booked for this day.</li>
+          </ul>
+
+          <span class="field-label top">Add student to this slot</span>
+          <ion-select
+            class="plv-input"
+            interface="popover"
+            placeholder="Select student"
+            [(ngModel)]="pickedStudentId"
+            [disabled]="free === 0"
+            aria-label="Select student"
+          >
+            <ion-select-option *ngFor="let s of available" [value]="s.id">
+              {{ s.name }} · {{ s.section }}
+            </ion-select-option>
+          </ion-select>
+
+          <ion-button expand="block" class="add" [disabled]="pickedStudentId === null || free === 0" (click)="addStudent()">
+            <ion-icon slot="start" name="add"></ion-icon>
+            Add student
+          </ion-button>
+          <p class="muted full" *ngIf="free === 0">This slot is full.</p>
+        </aside>
+      </div>
+    </main>
+    <app-footer></app-footer>
+  </div>
+</ion-content>
+=== C:\SCcured v11.01.2026\src\app\admin\pages\schedule\schedule.page.ts ===
+import { Component, OnInit } from '@angular/core';
+import {
+  LibraryDataService,
+  SEATS_PER_SLOT,
+  SLOT_LABEL,
+  Student,
+  fromKey,
+  toKey,
+} from '../../services/library-data.service';
+
+interface DayCell {
+  date: Date;
+  key: string;
+  day: number;
+  off: boolean;
+  past: boolean;
+  booked: number;
+}
+
+@Component({
+  selector: 'app-schedule',
+  templateUrl: './schedule.page.html',
+  styleUrls: ['./schedule.page.scss'],
+  standalone: false,
+})
+export class SchedulePage implements OnInit {
+  readonly seats = SEATS_PER_SLOT;
+  readonly slot = SLOT_LABEL;
+  readonly weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+  month!: Date; // first day of the visible month
+  selectedKey = '';
+  blanks: number[] = [];
+  cells: DayCell[] = [];
+  pickedStudentId: number | null = null;
+
+  constructor(public data: LibraryDataService) {}
+
+  ngOnInit() {
+    let start = this.data.today();
+    // if today is a weekend, start on the next weekday
+    while (this.data.isWeekend(start)) {
+      start = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
+    }
+    this.selectedKey = toKey(start);
+    this.month = new Date(start.getFullYear(), start.getMonth(), 1);
+    this.build();
+  }
+
+  ionViewWillEnter() { if (this.month) this.build(); }
+
+  // ----- calendar -----
+  build() {
+    const y = this.month.getFullYear();
+    const m = this.month.getMonth();
+    const firstWeekday = (new Date(y, m, 1).getDay() + 6) % 7; // Monday-first
+    const count = new Date(y, m + 1, 0).getDate();
+
+    this.blanks = Array.from({ length: firstWeekday }, (_, i) => i);
+    this.cells = Array.from({ length: count }, (_, i) => {
+      const date = new Date(y, m, i + 1);
+      const key = toKey(date);
+      return {
+        date,
+        key,
+        day: i + 1,
+        off: this.data.isWeekend(date),
+        past: this.data.isPast(date),
+        booked: this.data.seatsBooked(key),
+      };
+    });
+  }
+
+  changeMonth(delta: number) {
+    this.month = new Date(this.month.getFullYear(), this.month.getMonth() + delta, 1);
+    this.build();
+  }
+
+  select(c: DayCell) {
+    if (c.off || c.past) return;
+    this.selectedKey = c.key;
+    this.pickedStudentId = null;
+  }
+
+  // ----- selected day panel -----
+  get selectedDate(): Date {
+    return fromKey(this.selectedKey);
+  }
+
+  get booked() {
+    return this.data.dutiesOn(this.selectedKey);
+  }
+
+  get bookedCount(): number {
+    return this.booked.length;
+  }
+
+  get free(): number {
+    return this.seats - this.bookedCount;
+  }
+
+  get available(): Student[] {
+    return this.data.students.filter((s) => !this.data.isBooked(this.selectedKey, s.id));
+  }
+
+  addStudent() {
+    if (this.pickedStudentId == null) return;
+    if (this.data.addBooking(this.selectedKey, this.pickedStudentId)) {
+      this.pickedStudentId = null;
+      this.build();
+    }
+  }
+
+  removeBooking(dutyId: number) {
+    this.data.removeBooking(dutyId);
+    this.build();
+  }
+
+  trackByKey(_: number, c: DayCell) {
+    return c.key;
+  }
+}
+=== C:\SCcured v11.01.2026\src\app\admin\pages\students\students-routing.module.ts ===
+import { NgModule } from '@angular/core';
+import { RouterModule, Routes } from '@angular/router';
+import { StudentsPage } from './students.page';
+
+const routes: Routes = [{ path: '', component: StudentsPage }];
+
+@NgModule({
+  imports: [RouterModule.forChild(routes)],
+  exports: [RouterModule],
+})
+export class StudentsPageRoutingModule {}
+
+=== C:\SCcured v11.01.2026\src\app\admin\pages\students\students.module.ts ===
+import { NgModule } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { IonicModule } from '@ionic/angular/lazy';
+
+import { StudentsPageRoutingModule } from './students-routing.module';
+import { StudentsPage } from './students.page';
+import { SharedModule } from '../../shared/shared.module';
+
+@NgModule({
+  imports: [CommonModule, FormsModule, IonicModule, SharedModule, StudentsPageRoutingModule],
+  declarations: [StudentsPage],
+})
+export class StudentsPageModule {}
+
+=== C:\SCcured v11.01.2026\src\app\admin\pages\students\students.page.html ===
+<app-header title="Students"></app-header>
+
+<ion-content>
+  <div class="page-wrap">
+    <main class="page">
+      <span class="eyebrow">Library administration / Sample workspace</span>
+      <h1 class="page-title">Students</h1>
+      <p class="page-sub">Manage student details and scheduling.</p>
+
+      <section class="card">
+        <label class="field-label" for="search">Search students</label>
+        <div class="toolbar-row">
+          <ion-input
+            id="search"
+            class="plv-input"
+            fill="outline"
+            placeholder="Search by name or section"
+            [(ngModel)]="term"
+          ></ion-input>
+          <ion-button (click)="add()">
+            <ion-icon slot="start" name="add"></ion-icon>
+            Add student
+          </ion-button>
+        </div>
+
+        <p class="count">
+          {{ filtered.length }} {{ filtered.length === 1 ? 'student' : 'students' }} ·
+          {{ term ? 'Filtered' : 'All sections' }}
+        </p>
+
+        <div class="table-scroll">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Section</th>
+                <th>Hours</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let s of filtered; trackBy: trackById">
+                <td class="name">{{ s.name }}</td>
+                <td>{{ s.section }}</td>
+                <td>{{ data.hoursFor(s.id) }} h</td>
+                <td class="actions">
+                  <ion-button size="small" fill="outline" (click)="edit(s)">Edit</ion-button>
+                  <ion-button size="small" fill="outline" color="danger" (click)="remove(s)">Remove</ion-button>
+                </td>
+              </tr>
+              <tr *ngIf="filtered.length === 0">
+                <td colspan="4" class="empty">No students match your search.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <div class="mini-footer">PLV Library • Student Library Duty Social Contract</div>
+    <app-footer></app-footer>
+  </div>
+</ion-content>
+=== C:\SCcured v11.01.2026\src\app\admin\pages\students\students.page.ts ===
+import { Component } from '@angular/core';
+import { AlertController } from '@ionic/angular';
+import { LibraryDataService, Student } from '../../services/library-data.service';
+
+@Component({
+  selector: 'app-students',
+  templateUrl: './students.page.html',
+  styleUrls: ['./students.page.scss'],
+  standalone: false,
+})
+export class StudentsPage {
+  term = '';
+
+  constructor(public data: LibraryDataService, private alerts: AlertController) {}
+
+  get filtered(): Student[] {
+    const t = this.term.trim().toLowerCase();
+    if (!t) return this.data.students;
+    return this.data.students.filter(
+      (s) => s.name.toLowerCase().includes(t) || s.section.toLowerCase().includes(t)
+    );
+  }
+
+  trackById(_: number, s: Student) {
+    return s.id;
+  }
+
+  async add() {
+    await this.openForm('Add student', '', '', (name, section) =>
+      this.data.addStudent(name, section)
+    );
+  }
+
+  async edit(s: Student) {
+    await this.openForm('Edit student', s.name, s.section, (name, section) =>
+      this.data.updateStudent(s.id, name, section)
+    );
+  }
+
+  async remove(s: Student) {
+    const alert = await this.alerts.create({
+      header: 'Remove student?',
+      message: `${s.name} and their duty records will be removed.`,
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        { text: 'Remove', role: 'destructive', handler: () => this.data.removeStudent(s.id) },
+      ],
+    });
+    await alert.present();
+  }
+
+  private async openForm(
+    header: string,
+    name: string,
+    section: string,
+    onSave: (name: string, section: string) => void
+  ) {
+    const alert = await this.alerts.create({
+      header,
+      inputs: [
+        { name: 'name', type: 'text', placeholder: 'Full name', value: name },
+        { name: 'section', type: 'text', placeholder: 'Section (e.g. BSIT 2-1)', value: section },
+      ],
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        {
+          text: 'Save',
+          handler: (v: { name?: string; section?: string }) => {
+            if (!v.name?.trim() || !v.section?.trim()) return false;
+            onSave(v.name, v.section);
+            return true;
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+}
+=== C:\SCcured v11.01.2026\src\app\admin\services\library-data.service.ts ===
+import { Injectable, signal } from '@angular/core';
+
+export interface Student {
+  id: number;
+  name: string;
+  section: string;
+}
+
+/** One booked duty day. Completion requires officer check-in and check-out. */
+export interface Duty {
+  id: number;
+  studentId: number;
+  date: string; // YYYY-MM-DD
+  hours: number;
+  in?: string | null; out?: string | null; inPhoto?: string; outPhoto?: string;
+  photo?: string; // data URL
+}
+
+export const SEATS_PER_SLOT = 5;
+export const GOAL_HOURS = 40;
+export const SLOT_LABEL = '08:00–17:00';
+export const SLOT_RANGE = '08:00 – 5:00 PM';
+export const DEFAULT_SLOT_HOURS = 8;
+
+/**
+ * The mockups are set in October 2026 with the 21st as "today".
+ * Set to false to use the real current date.
+ */
+const USE_DEMO_DATE = false;
+const STORAGE_KEY = 'plv-library-data-v1';
+
+export function toKey(d: Date): string {
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+export function fromKey(key: string): Date {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+@Injectable({ providedIn: 'root' })
+export class LibraryDataService {
+  readonly revision = signal(0);
+  students: Student[] = [];
+  duties: Duty[] = [];
+  private nextStudentId = 1;
+  private nextDutyId = 1;
+
+  constructor() {
+    if (!this.load()) {
+      this.seed();
+      this.save();
+    }
+  }
+
+  // ---------- dates ----------
+  today(): Date {
+    if (USE_DEMO_DATE) return new Date(2026, 9, 21);
+    const n = new Date();
+    return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  }
+
+  isWeekend(d: Date): boolean {
+    return d.getDay() === 0 || d.getDay() === 6;
+  }
+
+  isPast(d: Date): boolean {
+    return d.getTime() < this.today().getTime();
+  }
+
+  // ---------- students ----------
+  addStudent(name: string, section: string) {
+    this.students.push({ id: this.nextStudentId++, name: name.trim(), section: section.trim() });
+    this.save();
+  }
+
+  updateStudent(id: number, name: string, section: string) {
+    const s = this.students.find((x) => x.id === id);
+    if (s) {
+      s.name = name.trim();
+      s.section = section.trim();
+      this.save();
+    }
+  }
+
+  removeStudent(id: number) {
+    this.students = this.students.filter((s) => s.id !== id);
+    this.duties = this.duties.filter((d) => d.studentId !== id);
+    this.save();
+  }
+
+  studentById(id: number): Student | undefined {
+    return this.students.find((s) => s.id === id);
+  }
+
+  // ---------- schedule ----------
+  dutiesOn(key: string): { duty: Duty; student: Student }[] {
+    return this.duties
+      .filter((d) => d.date === key)
+      .map((duty) => ({ duty, student: this.studentById(duty.studentId)! }))
+      .filter((x) => !!x.student);
+  }
+
+  seatsBooked(key: string): number {
+    return this.dutiesOn(key).length;
+  }
+
+  isBooked(key: string, studentId: number): boolean {
+    return this.duties.some((d) => d.date === key && d.studentId === studentId);
+  }
+
+  addBooking(key: string, studentId: number): boolean {
+    const date = fromKey(key);
+    if (!Number.isFinite(date.getTime()) || toKey(date) !== key || this.isPast(date) || this.isWeekend(date) || !this.studentById(studentId)) return false;
+    if (this.seatsBooked(key) >= SEATS_PER_SLOT) return false;
+    if (this.isBooked(key, studentId)) return false;
+    this.duties.push({
+      id: this.nextDutyId++,
+      studentId,
+      date: key,
+      hours: DEFAULT_SLOT_HOURS,
+    });
+    this.save();
+    return true;
+  }
+
+  removeBooking(dutyId: number) {
+    this.duties = this.duties.filter((d) => d.id !== dutyId);
+    this.save();
+  }
+
+  // ---------- records ----------
+  completedDuties(studentId: number): Duty[] {
+    const todayKey = toKey(this.today());
+    return this.duties
+      .filter((d) => d.studentId === studentId && d.date <= todayKey && !!d.in && !!d.out)
+      .sort((a, b) => (a.date < b.date ? 1 : -1));
+  }
+
+  hoursFor(studentId: number): number {
+    return this.completedDuties(studentId).reduce((sum, d) => sum + d.hours, 0);
+  }
+
+  setPhoto(dutyId: number, dataUrl: string) {
+    const d = this.duties.find((x) => x.id === dutyId);
+    if (d) {
+      d.photo = dataUrl;
+      this.save();
+    }
+  }
+
+  // ---------- persistence ----------
+  save() {
+    this.revision.update(n => n + 1);
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          students: this.students,
+          duties: this.duties,
+          nextStudentId: this.nextStudentId,
+          nextDutyId: this.nextDutyId,
+        })
+      );
+    } catch {
+      // storage full or unavailable: keep working in memory
+    }
+  }
+
+  private load(): boolean {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      const p = JSON.parse(raw);
+      this.students = p.students;
+      this.duties = p.duties;
+      this.nextStudentId = p.nextStudentId;
+      this.nextDutyId = p.nextDutyId;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private seed() {
+    const people: [string, string][] = [
+      ['NJ Rodrigo', 'BSIT 2-1'],
+      ['Peter Amisola', 'BSIT 2-1'],
+      ['Mhika Cahambing', 'BSIT 2-1'],
+      ['Francesca Guial', 'BSIT 2-5'],
+      ['Kurt Delaminez', 'BSIT 4-4'],
+      ['Hannah Manlanat', 'BSIT 3-1'],
+      ['Augustine Simpao', 'BSIT 3-9'],
+      ['DJ Montano', 'BSIT 2-9'],
+      ['John Michael Romanillos', 'BSIT 2-9'],
+      ['Mark Reyes', 'BSIT 2-9'],
+      ['Ana Dizon', 'BSIT 2-9'],
+    ];
+    people.forEach(([n, s]) => this.addStudentSilently(n, s));
+
+    const id = (name: string) => this.students.find((s) => s.name === name)!.id;
+    const duty = (name: string, date: string, hours = 8) =>
+      this.duties.push({ id: this.nextDutyId++, studentId: id(name), date, hours });
+
+    // completed (on or before the demo "today", 21 Oct 2026)
+    duty('NJ Rodrigo', '2026-10-12');
+    duty('NJ Rodrigo', '2026-10-14');
+    duty('Peter Amisola', '2026-10-19');
+    duty('Mhika Cahambing', '2026-10-19');
+    duty('Francesca Guial', '2026-10-14');
+    duty('Hannah Manlanat', '2026-10-16');
+    duty('Augustine Simpao', '2026-10-16', 9);
+    duty('Augustine Simpao', '2026-10-21', 9);
+
+    // 21 Oct is fully booked (5/5)
+    duty('DJ Montano', '2026-10-21');
+    duty('John Michael Romanillos', '2026-10-21');
+    duty('Mark Reyes', '2026-10-21');
+    duty('Ana Dizon', '2026-10-21');
+
+    // upcoming
+    duty('Peter Amisola', '2026-10-22');
+    duty('Mhika Cahambing', '2026-10-22');
+    duty('Francesca Guial', '2026-10-23');
+    duty('Hannah Manlanat', '2026-10-23');
+    duty('NJ Rodrigo', '2026-10-26');
+    duty('Kurt Delaminez', '2026-10-26');
+    duty('Ana Dizon', '2026-10-29');
+    duty('Mark Reyes', '2026-10-30');
+  }
+
+  private addStudentSilently(name: string, section: string) {
+    this.students.push({ id: this.nextStudentId++, name, section });
+  }
+}
+=== C:\SCcured v11.01.2026\src\app\admin\shared\app-footer\app-footer.component.html ===
+<footer class="plv-footer">
+  <div class="brand">
+    <img src="logo-seal.svg" alt="PLV seal" />
+    <div>
+      <small>PLV • Student Library Duty Social Contract</small>
+      <strong>Pamantasan ng Lungsod ng Valenzuela</strong>
+    </div>
+  </div>
+  <small class="services">Student services</small>
+</footer>
+=== C:\SCcured v11.01.2026\src\app\admin\shared\app-footer\app-footer.component.ts ===
+import { Component } from '@angular/core';
+
+@Component({
+  selector: 'app-footer',
+  templateUrl: './app-footer.component.html',
+  styleUrls: ['./app-footer.component.scss'],
+  standalone: false,
+})
+export class AppFooterComponent {}
+=== C:\SCcured v11.01.2026\src\app\admin\shared\app-header\app-header.component.html ===
+<ion-header class="ion-no-border">
+  <ion-toolbar class="plv-toolbar">
+    <ion-buttons slot="start">
+      <ion-menu-button></ion-menu-button>
+    </ion-buttons>
+    <div class="titles">
+      <div class="t1">{{ title }}</div>
+      <div class="t2">PLV • Student Library Duty Social Contract</div>
+    </div>
+    <div slot="end" class="logos">
+      <img src="logo-library.svg" alt="Library logo" />
+      <img src="logo-seal.svg" alt="PLV seal" />
+    </div>
+  </ion-toolbar>
+</ion-header>
+=== C:\SCcured v11.01.2026\src\app\admin\shared\app-header\app-header.component.ts ===
+import { Component, Input } from '@angular/core';
+
+@Component({
+  selector: 'app-header',
+  templateUrl: './app-header.component.html',
+  styleUrls: ['./app-header.component.scss'],
+  standalone: false,
+})
+export class AppHeaderComponent {
+  @Input() title = '';
+}
+=== C:\SCcured v11.01.2026\src\app\admin\shared\shared.module.ts ===
+import { NgModule } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { IonicModule } from '@ionic/angular/lazy';
+
+import { AppHeaderComponent } from './app-header/app-header.component';
+import { AppFooterComponent } from './app-footer/app-footer.component';
+
+@NgModule({
+  declarations: [AppHeaderComponent, AppFooterComponent],
+  imports: [CommonModule, IonicModule],
+  exports: [AppHeaderComponent, AppFooterComponent],
+})
+export class SharedModule {}
+
+=== C:\SCcured v11.01.2026\src\app\pages\attendance.page.ts ===
+import { Component, OnDestroy, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { IonicModule } from '@ionic/angular/lazy';
+import { AppHeader, AppFooter } from '../shared/layout';
+import { AuthService } from '../auth.service';
+import { DataService } from '../data.service';
+
+@Component({
+  selector: 'app-attendance', standalone: true,
+  imports: [IonicModule, FormsModule, DatePipe, RouterLink, AppHeader, AppFooter],
+  template: `
+  <app-header title="Student’s Attendance"></app-header><ion-content>
+  <section class="page officer-page"><p class="eyebrow">OFFICER IN CHARGE</p><h1>Attendance</h1>
+    <p class="muted">Record library duty time and attach a duty photo for the selected student.</p>
+    <a routerLink="/officer/dashboard">Back to dashboard</a>
+    <div class="attendance-grid">
+      <div class="card"><h2>STUDENT</h2>
+        <label for="student">Select student</label>
+        <select id="student" class="field" [(ngModel)]="selectedId" (ngModelChange)="resetPhoto()">
+          @for (r of records; track r.id) { <option [ngValue]="r.id">{{ r.name }} · {{ r.section }}</option> }
+        </select>
+        @if (current; as r) { <small class="muted">{{ ds.status(r) }} · {{ r.section }}</small> }
+        <div class="drop duty-photo">
+          @if (photo()) { <img [src]="photo()" alt="Selected duty documentation" /> }
+          @else { <div><ion-icon name="camera-outline"></ion-icon><p class="muted">Documentation required</p></div> }
+        </div>
+        <input #cam type="file" accept="image/png,image/jpeg" capture="environment" hidden (change)="onFile($event)" />
+        <input #upload type="file" accept="image/png,image/jpeg" hidden (change)="onFile($event)" />
+        <div class="photo-actions">
+          <ion-button fill="outline" (click)="upload.click()">Upload photo</ion-button>
+          <ion-button fill="outline" (click)="cam.click()">Open camera</ion-button><small class="muted">JPG or PNG, up to 5 MB.</small>
+        </div>
+        <div class="attendance-actions">
+          <ion-button [disabled]="!photo() || !current || !current.in || !!current.out" (click)="record('out')">Time out</ion-button>
+          <ion-button fill="outline" [disabled]="!photo() || !current || !!current.in" (click)="record('in')">Time in</ion-button>
+        </div>
+        <p role="status" aria-live="polite" class="muted">{{ message() }}</p>
+      </div>
+      <div class="clock"><div class="time">{{ now() | date:'HH:mm:ss' }}</div><span>{{ now() | date:'EEEE, d MMMM y' }}</span></div>
+    </div>
+    <div class="card"><h2>Daily log · {{ now() | date:'d MMMM y' }}</h2>
+      <div class="table-scroll"><table class="duty-table"><thead><tr><th>Student</th><th>Time in</th><th>Time out</th><th>Status</th><th>Documentation</th></tr></thead><tbody>
+      @for (r of records; track r.id) {
+        <tr><td><b>{{ r.name }}</b><small class="student-section">{{ r.section }}</small></td><td>{{ r.in ?? '—' }}</td><td>{{ r.out ?? '—' }}</td><td><span class="chip" [class.gray]="!r.in">{{ ds.status(r) }}</span></td>
+        <td><div class="evidence">@if (r.inPhoto) { <a [href]="r.inPhoto" [download]="'time-in-' + r.id + '.jpg'"><img [src]="r.inPhoto" alt="Time in photo" /></a> } @if (r.outPhoto) { <a [href]="r.outPhoto" [download]="'time-out-' + r.id + '.jpg'"><img [src]="r.outPhoto" alt="Time out photo" /></a> } @if (!r.inPhoto && !r.outPhoto) { <span>—</span> }</div></td></tr>
+      } @empty { <tr><td colspan="5">No students scheduled today.</td></tr> }
+      </tbody></table></div>
+      <small class="muted">Library duty · {{ checkedIn }} checked in, {{ records.length - checkedIn }} expected.</small>
+    </div>
+  </section><app-footer></app-footer></ion-content>`,
+})
+export class AttendancePage implements OnDestroy {
+  ds = inject(DataService); auth = inject(AuthService);
+  now = signal(new Date());
+  private timer = setInterval(() => this.now.set(new Date()), 1000);
+  selectedId = this.ds.recordsOn(new Date())[1]?.id ?? this.ds.recordsOn(new Date())[0]?.id ?? 0;
+  photo = signal<string | null>(null); message = signal('');
+  private fileVersion = 0;
+  get records() { return this.ds.recordsOn(this.now()); }
+  get current() { return this.records.find(r => r.id === this.selectedId); }
+  get checkedIn() { return this.records.filter(r => r.in).length; }
+  ngOnDestroy() { clearInterval(this.timer); this.fileVersion++; }
+  resetPhoto() { this.fileVersion++; this.photo.set(null); this.message.set(''); }
+  record(kind: 'in' | 'out') {
+    if (!this.auth.isOfficer() || !this.photo()) return;
+    if (this.ds.recordTime(this.selectedId, kind, this.photo()!, new Date())) {
+      this.resetPhoto(); this.message.set(kind === 'in' ? 'Time in recorded with duty photo.' : 'Time out recorded with duty photo.');
+    } else this.message.set('Unable to record attendance. Check the student and current status.');
+  }
+  onFile(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0]; input.value = '';
+    if (!file) return;
+    this.resetPhoto();
+    if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      this.message.set('Choose a JPG or PNG image up to 5 MB.'); return;
+    }
+    const version = this.fileVersion;
+    const reader = new FileReader();
+    reader.onerror = () => { if (version === this.fileVersion) this.message.set('Could not read the photo. Try another file.'); };
+    reader.onload = () => {
+      const image = new Image();
+      image.onload = () => { if (version === this.fileVersion) this.photo.set(reader.result as string); };
+      image.onerror = () => { if (version === this.fileVersion) this.message.set('This file is not a readable image.'); };
+      image.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
+  }
+}
+=== C:\SCcured v11.01.2026\src\app\pages\catalog.page.ts ===
+import { Component, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { IonicModule } from '@ionic/angular/lazy';
+import { AppHeader, AppFooter } from '../shared/layout';
+import { DataService } from '../data.service';
+
+@Component({
+  selector: 'app-catalog',
+  standalone: true,
+  imports: [IonicModule, FormsModule, AppHeader, AppFooter],
+  template: `
+  <app-header title="Capstone Catalog"></app-header>
+  <ion-content>
+    <section class="page">
+      <p class="eyebrow">PAMANTASAN NG LUNGSOD NG VALENZUELA</p>
+      <h1>Capstone Catalog</h1>
+      <p class="muted">Explore student research. All titles and abstracts shown here are sample content.</p>
+
+      <div class="card">
+        <label>Search research</label>
+        <ion-input class="field" placeholder="Search by title or keyword" [(ngModel)]="q"></ion-input>
+        <label>Program</label>
+        <ion-select class="field" [(ngModel)]="program" interface="popover" placeholder="All programs">
+          <ion-select-option value="">All programs</ion-select-option>
+          <ion-select-option value="BSIT">BSIT</ion-select-option>
+        </ion-select>
+        <label>Year</label>
+        <ion-select class="field" [(ngModel)]="year" interface="popover" placeholder="All years">
+          <ion-select-option value="">All years</ion-select-option>
+          <ion-select-option value="2026">2026</ion-select-option>
+          <ion-select-option value="2025">2025</ion-select-option>
+        </ion-select>
+      </div>
+
+      <b>{{ list.length }} sample capstone{{ list.length === 1 ? '' : 's' }}</b>
+      <p class="muted">Sorted by year, newest first</p>
+
+      @for (c of list; track c.id) {
+        <div class="card">
+          <span class="chip">{{ c.program }} · {{ c.year }}</span>
+          <h3 class="big">{{ c.title }}</h3>
+          <p class="muted">{{ c.blurb }}</p>
+          <ion-button expand="block" fill="outline"><ion-icon name="arrow-up-outline" slot="start"></ion-icon>Read abstract</ion-button>
+        </div>
+      }
+    </section>
+    <app-footer></app-footer>
+  </ion-content>`,
+})
+export class CatalogPage {
+  ds = inject(DataService);
+  q = ''; program = ''; year = '';
+  get list() {
+    const q = (this.q ?? '').toLowerCase();
+    return this.ds.capstones
+      .filter(c => (!q || (c.title + c.blurb).toLowerCase().includes(q))
+        && (!this.program || c.program === this.program)
+        && (!this.year || String(c.year) === this.year))
+      .sort((a, b) => b.year - a.year);
+  }
+}
+=== C:\SCcured v11.01.2026\src\app\pages\home.page.ts ===
+import { Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { DatePipe, UpperCasePipe } from '@angular/common';
+import { IonicModule } from '@ionic/angular/lazy';
+import { AppHeader, AppFooter } from '../shared/layout';
+import { DataService } from '../data.service';
+
+@Component({
+  selector: 'app-home',
+  standalone: true,
+  imports: [IonicModule, RouterLink, DatePipe, UpperCasePipe, AppHeader, AppFooter],
+  template: `
+  <app-header title="Home"></app-header>
+  <ion-content>
+    <section class="page">
+      <p class="eyebrow">PAMANTASAN NG LUNGSOD NG VALENZUELA</p>
+      <h1>Home</h1>
+      <p class="muted">Your library, your time, your contribution.</p>
+
+      <div class="card">
+        <span class="chip">PLV LIBRARY • STUDENT SERVICES</span>
+        <h2 class="big">Student Library Duty Social Contract</h2>
+        <p class="muted">Make time for the library. Reserve a duty slot with your section and name, or explore sample student research.</p>
+        <ion-button expand="block" routerLink="/reserve">Reserve duty</ion-button>
+        <ion-button expand="block" fill="outline" routerLink="/capstones">Browse capstones</ion-button>
+        <small class="muted">Sign-in using your student number.</small>
+      </div>
+
+      <div class="card tint">
+        <h2>A small commitment. A shared space.</h2>
+        <p class="muted">Choose an available weekday and a time that works for you.</p>
+        <div class="card inner">
+          <small class="eyebrow">{{ today | date:'EEEE, d MMMM y' | uppercase }}</small>
+          <h3>{{ left }} seat{{ left === 1 ? '' : 's' }} available</h3>
+          <small>{{ ds.slotLabel }} · {{ booked }} of {{ ds.seats }} booked</small>
+        </div>
+      </div>
+
+      <h2>Reserve in three simple steps</h2>
+      @for (s of steps; track s.n) {
+        <div class="card step"><b class="num">{{ s.n }}</b><div><h3>{{ s.t }}</h3><p class="muted">{{ s.d }}</p></div></div>
+      }
+
+      <h2>Featured capstones</h2>
+      <ion-button expand="block" fill="outline" routerLink="/capstones">View catalog</ion-button>
+      @for (c of ds.capstones.slice(0, 3); track c.id) {
+        <div class="card">
+          <span class="chip">{{ c.program }} · {{ c.year }}</span>
+          <h3 class="big">{{ c.title }}</h3>
+          <p class="muted">{{ c.blurb }}</p>
+          <ion-button expand="block" fill="outline"><ion-icon name="arrow-up-outline" slot="start"></ion-icon>Read abstract</ion-button>
+        </div>
+      }
+    </section>
+    <app-footer></app-footer>
+  </ion-content>`,
+})
+export class HomePage {
+  ds = inject(DataService);
+  today = new Date();
+  get booked() { return this.ds.bookedOn(this.today); }
+  get left() { return Math.max(0, this.ds.seats - this.booked); }
+  steps = [
+    { n: 1, t: 'Student Information', d: 'Enter your section and name.' },
+    { n: 2, t: 'Choose your duty slot', d: 'Check seats on the calendar and select an available slot.' },
+    { n: 3, t: 'Confirm your reservation', d: 'Review your details and keep your confirmation.' },
+  ];
+}
+=== C:\SCcured v11.01.2026\src\app\pages\login.page.ts ===
+import { Component, inject } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { FormsModule } from '@angular/forms';
+import { IonicModule } from '@ionic/angular/lazy';
+import { AppHeader, AppFooter } from '../shared/layout';
+import { AuthService, Role } from '../auth.service';
+
+@Component({
+  selector: 'app-login', standalone: true,
+  imports: [IonicModule, FormsModule, AppHeader, AppFooter],
+  template: `
+  <app-header title="Log-in"></app-header>
+  <ion-content><section class="page login-page">
+    <p class="eyebrow">LIBRARY ADMINISTRATION</p><h1>Library access</h1>
+    <div class="card">
+      <h2>{{ role === 'admin' ? 'Admin' : role === 'officer' ? 'Officer in Charge' : 'Student' }} access</h2>
+      <label for="role">Role</label>
+      <select id="role" class="field" [(ngModel)]="role">
+        <option value="admin">Admin</option><option value="student">Student</option><option value="officer">Officer in Charge</option>
+      </select>
+      <label for="identity">{{ role === 'admin' ? 'Username' : role === 'officer' ? 'Staff ID' : 'Student number' }}</label>
+      <input id="identity" class="field" [(ngModel)]="identity" placeholder="Enter your ID" />
+      @if (role === 'admin') { <label for="password">Password</label><input id="password" class="field" type="password" [(ngModel)]="password" autocomplete="current-password" /> }
+      @if (error) { <p role="alert">{{ error }}</p> }
+      <p class="muted">{{ role === 'officer' ? 'Review library duty schedules and record student attendance.' : 'Reserve library duty and browse student research.' }}</p>
+      <ion-button [disabled]="!identity.trim()" (click)="signIn()">Continue as {{ role === 'admin' ? 'Admin' : role === 'officer' ? 'Officer in Charge' : 'Student' }}</ion-button>
+      <div class="note">Demo access: students and officers can use any ID. Admin: admin / admin123. These are local demo credentials. A server login is required before using real student records.</div>
+    </div>
+  </section><app-footer></app-footer></ion-content>`,
+})
+export class LoginPage {
+  router = inject(Router); auth = inject(AuthService);
+  requestedRole = inject(ActivatedRoute).snapshot.queryParamMap.get('role');
+  role: Role = this.requestedRole === 'admin' || this.requestedRole === 'officer' ? this.requestedRole : 'student';
+  password = ''; error = '';
+  identity = '';
+  signIn() {
+    if (!this.identity.trim()) return;
+    this.error = '';
+    if (this.role === 'admin') {
+      if (!this.auth.loginAdmin(this.identity, this.password)) { this.error = 'Invalid admin credentials.'; return; }
+    } else this.auth.signInDemo(this.identity, this.role);
+    this.router.navigateByUrl(this.role === 'admin' ? '/admin/students' : this.role === 'officer' ? '/officer/dashboard' : '/home');
+  }
+}
+=== C:\SCcured v11.01.2026\src\app\pages\officer-dashboard.page.ts ===
+import { Component, inject } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
+import { IonicModule } from '@ionic/angular/lazy';
+import { AppHeader, AppFooter } from '../shared/layout';
+import { DataService } from '../data.service';
+
+@Component({
+  selector: 'app-officer-dashboard',
+  standalone: true,
+  imports: [DatePipe, RouterLink, IonicModule, AppHeader, AppFooter],
+  template: ` <app-header title="Dashboard · Officer in Charge"></app-header>
+    <ion-content
+      ><section class="page officer-page">
+        <p class="eyebrow">LIBRARY ADMINISTRATION</p>
+        <h1>Dashboard</h1>
+        <p class="muted">
+          {{ today | date: 'EEEE, d MMMM y' }} · Today's library duty at a
+          glance.
+        </p>
+        <p class="demo-label">
+          Demo records · Changes are shared across roles and saved in this browser when storage is available.
+        </p>
+        <div class="officer-stats">
+          <div class="card">
+            <span class="muted">Scheduled today</span
+            ><strong class="metric">{{ scheduled }}</strong
+            ><small class="muted">{{ onDuty }} / {{ scheduled }} on duty</small>
+          </div>
+          <div class="card">
+            <span class="muted">Checked in</span
+            ><strong class="metric">{{ checkedIn }}</strong
+            ><small class="muted">{{ onDuty }} currently on duty</small>
+          </div>
+          <div class="card">
+            <span class="muted">Available slots</span
+            ><strong class="metric">{{ available }}</strong
+            ><small class="muted"
+              >{{ scheduled }} of {{ ds.seats }} booked</small
+            >
+          </div>
+        </div>
+        <div class="officer-grid">
+          <div class="card">
+            <h2>Today's attendance</h2>
+            <div class="table-scroll">
+              <table class="duty-table">
+                <thead>
+                  <tr>
+                    <th>Student / Section</th>
+                    <th>Time in</th>
+                    <th>Time out</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of ds.recordsOn(today); track r.id) {
+                    <tr>
+                      <td>
+                        <b>{{ r.name }}</b
+                        ><small class="student-section">{{ r.section }}</small>
+                      </td>
+                      <td>{{ r.in ?? '—' }}</td>
+                      <td>{{ r.out ?? '—' }}</td>
+                      <td>
+                        <span class="chip" [class.gray]="!r.in">{{
+                          ds.status(r)
+                        }}</span>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="4">No students scheduled today.</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <ion-button class="fit-button" routerLink="/attendance"
+              >Manage attendance</ion-button
+            >
+          </div>
+          <div class="card capacity">
+            <h2>
+              Slot capacity
+              <span class="chip" [class.gray]="available > 0">{{
+                available === 0 ? 'Full' : 'Available'
+              }}</span>
+            </h2>
+            <small class="muted"
+              >{{ today | date: 'd MMMM y' }} · Booked / seats</small
+            >
+            <div class="capacity-label">
+              <b>{{ ds.slotLabel }}</b
+              ><span>{{ scheduled }} / {{ ds.seats }}</span>
+            </div>
+            <progress
+              [value]="scheduled"
+              [max]="ds.seats"
+              aria-label="Booked seats"
+            ></progress>
+          </div>
+          <div class="card">
+            <h2>Next on the schedule</h2>
+            @if (next; as duty) {
+              <p class="muted">
+                {{ duty.date | date: 'EEEE, d MMMM y' }} · {{ ds.slotLabel }}
+              </p>
+              <p class="muted">{{ countOn(duty.date) }} reservations</p>
+            } @else {
+              <p class="muted">No upcoming reservations.</p>
+            }
+            <ion-button
+              class="fit-button"
+              fill="outline"
+              routerLink="/officer/schedule"
+              >View schedule</ion-button
+            >
+          </div>
+        </div>
+      </section>
+      <app-footer></app-footer
+    ></ion-content>`,
+})
+export class OfficerDashboardPage {
+  ds = inject(DataService);
+  get today() {
+    return new Date();
+  }
+  get scheduled() {
+    return this.ds.bookedOn(this.today);
+  }
+  get checkedIn() {
+    return this.ds.recordsOn(this.today).filter((r) => r.in).length;
+  }
+  get onDuty() {
+    return this.ds.recordsOn(this.today).filter((r) => r.in && !r.out).length;
+  }
+  get available() {
+    return Math.max(0, this.ds.seats - this.scheduled);
+  }
+  get next() {
+    return this.ds
+      .records()
+      .filter((r) => r.date > this.ds.key(this.today))
+      .sort((a, b) => a.date.localeCompare(b.date))[0];
+  }
+  countOn(date: string) {
+    return this.ds.records().filter((r) => r.date === date).length;
+  }
+}
+=== C:\SCcured v11.01.2026\src\app\pages\officer-schedule.page.ts ===
+import { Component, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { IonicModule } from '@ionic/angular/lazy';
+import { RouterLink } from '@angular/router';
+import { DataService } from '../data.service';
+import { AppHeader, AppFooter } from '../shared/layout';
+
+@Component({
+  selector: 'app-officer-schedule',
+  standalone: true,
+  imports: [FormsModule, IonicModule, RouterLink, AppHeader, AppFooter],
+  template: ` <app-header title="Duty schedule"></app-header
+    ><ion-content>
+      <section class="page officer-page">
+        <p class="eyebrow">OFFICER IN CHARGE</p>
+        <h1>Duty schedule</h1>
+        <a routerLink="/officer/dashboard">Back to dashboard</a>
+        <div class="card">
+          <label for="schedule-date">Duty date</label
+          ><input
+            id="schedule-date"
+            class="field"
+            type="date"
+            [(ngModel)]="date"
+          />
+          <p class="muted">
+            {{ ds.slotLabel }} · {{ booked }} / {{ ds.seats }} seats booked
+          </p>
+          <div class="table-scroll">
+            <table class="duty-table">
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Section</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of records; track r.id) {
+                  <tr>
+                    <td>{{ r.name }}</td>
+                    <td>{{ r.section }}</td>
+                    <td>{{ ds.status(r) }}</td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="3">No student reservations for this date.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <app-footer></app-footer
+    ></ion-content>`,
+})
+export class OfficerSchedulePage {
+  ds = inject(DataService);
+  date = this.ds.key(new Date());
+  get records() {
+    return this.ds.records().filter((r) => r.date === this.date);
+  }
+  get booked() {
+    return this.date ? this.ds.bookedOn(new Date(this.date + 'T00:00:00')) : 0;
+  }
+}
+=== C:\SCcured v11.01.2026\src\app\pages\reserve.page.ts ===
+import { Component, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { IonicModule } from '@ionic/angular/lazy';
+import { AppHeader, AppFooter } from '../shared/layout';
+import { DataService, Cell } from '../data.service';
+
+@Component({
+  selector: 'app-reserve',
+  standalone: true,
+  imports: [IonicModule, FormsModule, DatePipe, AppHeader, AppFooter],
+  template: `
+  <app-header title="Reserve Social Contract Duty"></app-header>
+  <ion-content>
+    <section class="page">
+      <p class="eyebrow">PAMANTASAN NG LUNGSOD NG VALENZUELA</p>
+      <h1>Reserve duty</h1>
+      <p class="muted">Reserve using only your section and name. No student account is needed.</p>
+
+      @if (done()) {
+        <div class="card success">
+          <ion-icon name="checkmark-circle-outline" class="ok"></ion-icon>
+          <h2 class="big">Your duty slot is reserved</h2>
+          <p class="muted">Keep these details for your scheduled library duty.</p>
+          <div class="card tint">
+            <b>{{ name }} · {{ section }}</b>
+            <p>{{ selected | date:'EEEE, d MMMM y' }}<br>{{ ds.slotLabel }}</p>
+            <span class="chip ok">Confirmed · {{ ds.bookedOn(selected!) }} / {{ ds.seats }} seats now booked</span>
+          </div>
+          <ion-button expand="block" (click)="router.navigateByUrl('/home')">Back to home</ion-button>
+        </div>
+      }
+
+      <div class="card">
+        <h2>1. Your details</h2>
+        <label>Section</label>
+        <ion-input class="field" placeholder="e.g. BSIT 3-9" [(ngModel)]="section"></ion-input>
+        <label>Name</label>
+        <ion-input class="field" placeholder="Your full name" [(ngModel)]="name"></ion-input>
+      </div>
+      <div class="note"><ion-icon name="information-circle-outline"></ion-icon><div><b>Schedule</b><br>Weekdays only · {{ ds.seats }} seats per slot.</div></div>
+
+      <div class="card">
+        <h2>2. Choose a date</h2>
+        <div class="monthbar">
+          <b class="big">{{ monthDate | date:'MMMM y' }}</b>
+          <span>
+            <ion-button fill="clear" (click)="shift(-1)"><ion-icon name="chevron-back" slot="icon-only"></ion-icon></ion-button>
+            <ion-button fill="clear" (click)="shift(1)"><ion-icon name="chevron-forward" slot="icon-only"></ion-icon></ion-button>
+          </span>
+        </div>
+        <div class="cal">
+          @for (h of ['M','T','W','TH','F','Sat','Sun']; track h) { <div class="dow">{{ h }}</div> }
+          @for (c of cells; track $index) {
+            @if (c) {
+              <button class="day" [class.off]="c.off" [class.sel]="isSel(c)" [disabled]="c.off || c.past" (click)="pick(c)">
+                {{ c.day }}<small>{{ c.off ? 'Off' : c.past ? '—' : c.booked + '/' + ds.seats }}</small>
+              </button>
+            } @else { <div></div> }
+          }
+        </div>
+        <small class="muted">Booked / total seats · Weekends off • Past dates are unavailable.</small>
+      </div>
+
+      @if (error) { <p role="alert">{{ error }}</p> }
+      <div class="card">
+        <h2>3. Select a slot and confirm</h2>
+        @if (selected) {
+          <span class="chip">{{ selected | date:'EEEE, d MMMM y' }}</span>
+          <label>Duty slot</label>
+          <div class="field slot">{{ ds.slotLabel }} · {{ full ? 'slot unavailable' : 'slot available' }}</div>
+          <p class="muted">Social contract duty · 9 hours · {{ ds.bookedOn(selected) }} of {{ ds.seats }} seats booked.</p>
+          <div class="note"><ion-icon name="information-circle-outline"></ion-icon>
+            <div><b>Review your reservation</b><br>{{ name || '—' }} · {{ section || '—' }} • {{ selected | date:'d MMMM y' }} · {{ ds.slotLabel }}</div></div>
+          <ion-button expand="block" [disabled]="done() || !canConfirm" (click)="confirm()">Confirm reservation</ion-button>
+        } @else {
+          <p class="muted">Pick a weekday above to see its slot.</p>
+        }
+      </div>
+    </section>
+    <app-footer></app-footer>
+  </ion-content>`,
+})
+export class ReservePage {
+  ds = inject(DataService);
+  router = inject(Router);
+  section = ''; name = '';
+  selected: Date | null = null;
+  done = signal(false);
+  error = '';
+  monthDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+
+  get cells() { return this.ds.monthCells(this.monthDate.getFullYear(), this.monthDate.getMonth()); }
+  get full() { return !!this.selected && this.ds.bookedOn(this.selected) >= this.ds.seats; }
+  get canConfirm() { return !!this.selected && !this.full && !!this.section.trim() && !!this.name.trim(); }
+  isSel(c: Cell) { return !!this.selected && this.ds.key(c.date) === this.ds.key(this.selected); }
+  pick(c: Cell) { this.selected = c.date; this.done.set(false); }
+  shift(n: number) { this.monthDate = new Date(this.monthDate.getFullYear(), this.monthDate.getMonth() + n, 1); }
+  confirm() { if (this.done() || !this.canConfirm) return; this.error = ''; if (this.ds.reserve(this.selected!, this.name, this.section)) this.done.set(true); else this.error = 'Reservation unavailable. Check for an existing booking or choose another date.'; }
+}
+=== C:\SCcured v11.01.2026\src\app\shared\layout.ts ===
+import { Component, Input } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { IonicModule } from '@ionic/angular/lazy';
+
+@Component({
+  selector: 'app-header',
+  standalone: true,
+  imports: [IonicModule],
+  template: `
+  <ion-header class="plv-header">
+    <ion-toolbar>
+      <ion-menu-button slot="start"></ion-menu-button>
+      <ion-title>{{ title }}</ion-title>
+      <div slot="end" class="logos">
+        <img src="assets/logo.png" alt="" onerror="this.style.display='none'" />
+        <span class="seal">PLV seal</span>
+      </div>
+    </ion-toolbar>
+    <div class="sub">PLV • Student Library Duty Social Contract</div>
+  </ion-header>`,
+})
+export class AppHeader { @Input() title = ''; }
+
+@Component({
+  selector: 'app-footer',
+  standalone: true,
+  imports: [RouterLink],
+  template: `
+  <footer class="plv-footer">
+    <div class="row"><span class="seal">PLV seal</span><strong>Pamantasan ng Lungsod ng Valenzuela</strong></div>
+    <p>PLV • Student Library Duty Social Contract</p>
+    <a routerLink="/login">Student services</a>
+  </footer>`,
+})
+export class AppFooter {}
+=== C:\SCcured v11.01.2026\src\app\app.component.html ===
+<ion-app>
+  <ion-router-outlet></ion-router-outlet>
+</ion-app>
+=== C:\SCcured v11.01.2026\src\app\app.component.ts ===
+import { Component, inject } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { AuthService } from './auth.service';
+import { IonicModule } from '@ionic/angular/lazy';
+
+@Component({
+  selector: 'app-root',
+  standalone: true,
+  imports: [IonicModule, RouterLink],
+  template: `
+  <ion-app>
+    <ion-menu contentId="main">
+      <ion-content>
+        <ion-list lines="none">
+          @if (auth.session(); as session) {
+            <ion-item><ion-label>{{ auth.isAdmin() ? 'Admin' : auth.isOfficer() ? 'Officer in Charge' : 'Student' }} · {{ session.id }}</ion-label></ion-item>
+          }
+          @for (l of links; track l.url) {
+            <ion-menu-toggle auto-hide="false">
+              <ion-item [routerLink]="l.url" routerDirection="root" detail="false">
+                <ion-label>{{ l.title }}</ion-label>
+              </ion-item>
+            </ion-menu-toggle>
+          }
+          @if (auth.session()) {
+            <ion-menu-toggle><ion-item button (click)="signOut()"><ion-label>Sign out</ion-label></ion-item></ion-menu-toggle>
+          }
+        </ion-list>
+      </ion-content>
+    </ion-menu>
+    <ion-router-outlet id="main"></ion-router-outlet>
+  </ion-app>`,
+})
+export class AppComponent {
+  auth = inject(AuthService);
+  router = inject(Router);
+  signOut() { this.auth.signOut(); this.router.navigateByUrl('/login'); }
+  get links() { return [
+    { title: 'Home', url: '/home' },
+    { title: 'Reserve duty', url: '/reserve' },
+    { title: 'Capstone catalog', url: '/capstones' },
+    ...(this.auth.isAdmin() ? [
+      { title: 'Manage students', url: '/admin/students' },
+      { title: 'Manage schedule', url: '/admin/schedule' },
+      { title: 'Service records', url: '/admin/records' },
+    ] : []),
+    ...(this.auth.isOfficer() ? [
+      { title: 'Officer dashboard', url: '/officer/dashboard' },
+      { title: 'Manage attendance', url: '/attendance' },
+      { title: 'Duty schedule', url: '/officer/schedule' },
+    ] : []),
+    { title: 'Log-in / Switch role', url: '/login' },
+  ]; }
+}
+=== C:\SCcured v11.01.2026\src\app\app.routes.ts ===
+import { Routes } from '@angular/router';
+import { officerGuard, adminGuard } from './auth.service';
+
+export const routes: Routes = [
+  { path: '', pathMatch: 'full', redirectTo: 'home' },
+  { path: 'home', loadComponent: () => import('./pages/home.page').then(m => m.HomePage) },
+  { path: 'capstones', loadComponent: () => import('./pages/catalog.page').then(m => m.CatalogPage) },
+  { path: 'reserve', loadComponent: () => import('./pages/reserve.page').then(m => m.ReservePage) },
+  { path: 'officer/dashboard', canActivate: [officerGuard], loadComponent: () => import('./pages/officer-dashboard.page').then(m => m.OfficerDashboardPage) },
+  { path: 'officer/schedule', canActivate: [officerGuard], loadComponent: () => import('./pages/officer-schedule.page').then(m => m.OfficerSchedulePage) },
+  { path: 'attendance', canActivate: [officerGuard], loadComponent: () => import('./pages/attendance.page').then(m => m.AttendancePage) },
+  { path: 'login', loadComponent: () => import('./pages/login.page').then(m => m.LoginPage) },
+  { path: 'admin', pathMatch: 'full', redirectTo: 'admin/students' },
+  ...(['students', 'schedule', 'records'] as const).map(path => ({
+    path, pathMatch: 'full' as const, redirectTo: 'admin/' + path,
+  })),
+  { path: 'admin-login', redirectTo: 'login', pathMatch: 'full' },
+  { path: 'admin/students', canActivate: [adminGuard], loadChildren: () => import('./admin/pages/students/students.module').then(m => m.StudentsPageModule) },
+  { path: 'admin/schedule', canActivate: [adminGuard], loadChildren: () => import('./admin/pages/schedule/schedule.module').then(m => m.SchedulePageModule) },
+  { path: 'admin/records', canActivate: [adminGuard], loadChildren: () => import('./admin/pages/records/records.module').then(m => m.RecordsPageModule) },
+  { path: '**', redirectTo: 'home' },
+];
+=== C:\SCcured v11.01.2026\src\app\auth.service.ts ===
+import { Injectable, inject, signal } from '@angular/core';
+import { CanActivateFn, Router } from '@angular/router';
+
+export type Role = 'student' | 'officer' | 'admin';
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  readonly session = signal<{ id: string; role: Role } | null>(null);
+  readonly isAdmin = () => this.session()?.role === 'admin';
+  readonly isOfficer = () => this.session()?.role === 'officer';
+  // Prototype only: replace with server authentication and server-side role checks.
+  signInDemo(id: string, role: Exclude<Role, 'admin'>) { if (id.trim()) this.session.set({ id: id.trim(), role }); }
+  loginAdmin(id: string, password: string): boolean {
+    if (id.trim() !== 'admin' || password !== 'admin123') return false;
+    this.session.set({ id: 'admin', role: 'admin' }); return true;
+  }
+  signOut() { this.session.set(null); }
+}
+export const officerGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  return auth.isOfficer() || inject(Router).createUrlTree(['/login'], { queryParams: { role: 'officer' } });
+};
+
+export const adminGuard: CanActivateFn = () => inject(AuthService).isAdmin() || inject(Router).createUrlTree(['/login'], { queryParams: { role: 'admin' } });
+=== C:\SCcured v11.01.2026\src\app\data.service.ts ===
+import { Injectable, computed, inject } from '@angular/core';
+import { LibraryDataService, toKey } from './admin/services/library-data.service';
+export interface Capstone { id: number; program: string; year: number; title: string; blurb: string; }
+export interface Cell { day: number; date: Date; off: boolean; past: boolean; booked: number; }
+export interface DutyRecord { id: number; date: string; name: string; section: string; in: string | null; out: string | null; inPhoto?: string; outPhoto?: string; }
+@Injectable({ providedIn: 'root' })
+export class DataService {
+  readonly store = inject(LibraryDataService);
+  readonly seats = 5;
+  readonly slotLabel = '08:00–17:00';
+  capstones: Capstone[] = [
+    { id: 1, program: 'BSIT', year: 2026, title: 'Library Seat Reservation System', blurb: 'A sample web-based approach to scheduling shared library spaces.' },
+    { id: 2, program: 'BSIT', year: 2026, title: 'Community Resource Mapping Portal', blurb: 'A sample searchable directory for discovering local resources.' },
+    { id: 3, program: 'BSIT', year: 2026, title: 'Learning Resource Inventory', blurb: 'A sample tool for tracking the availability of learning materials.' },
+    { id: 4, program: 'BSIT', year: 2025, title: 'Student Project Archive', blurb: 'A sample digital archive that makes academic work easier to find.' },
+    { id: 5, program: 'BSIT', year: 2025, title: 'Accessible Campus Wayfinding', blurb: 'A sample interface exploring clearer campus navigation.' },
+    { id: 6, program: 'BSIT', year: 2025, title: 'Peer Study Scheduling Tool', blurb: 'A sample scheduling concept for collaborative student study.' },
+  ];
+
+
+  readonly records = computed<DutyRecord[]>(() => {
+    this.store.revision();
+    return this.store.duties.flatMap(d => {
+      const s = this.store.studentById(d.studentId);
+      return s ? [{ id: d.id, date: d.date, name: s.name, section: s.section, in: d.in ?? null, out: d.out ?? null, inPhoto: d.inPhoto, outPhoto: d.outPhoto }] : [];
+    });
+  });
+  key(d: Date) { return toKey(d); }
+  recordsOn(d: Date) { return this.records().filter(r => r.date === this.key(d)); }
+  bookedOn(d: Date) { this.store.revision(); return this.store.seatsBooked(this.key(d)); }
+  status(r: DutyRecord) { return r.out ? 'Done' : r.in ? 'On duty' : 'Absent'; }
+  recordTime(id: number, kind: 'in' | 'out', photo: string, now = new Date()): boolean {
+    const d = this.store.duties.find(d => d.id === id && d.date === this.key(now));
+    if (!d || !photo || (kind === 'in' ? !!d.in : !d.in || !!d.out)) return false;
+    const time = now.toTimeString().slice(0, 5);
+    if (kind === 'out' && time < d.in!) return false;
+    d[kind] = time;
+    d[kind === 'in' ? 'inPhoto' : 'outPhoto'] = photo;
+    if (kind === 'out') {
+      const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+      d.hours = Math.round((minutes(time) - minutes(d.in!)) / 60 * 100) / 100;
+      d.photo = photo;
+    }
+    this.store.save(); return true;
+  }
+  /** Monday-first grid; nulls are leading blanks */
+  monthCells(year: number, month: number): (Cell | null)[] {
+    const first = new Date(year, month, 1);
+    const days = new Date(year, month + 1, 0).getDate();
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const cells: (Cell | null)[] = Array((first.getDay() + 6) % 7).fill(null);
+    for (let day = 1; day <= days; day++) {
+      const date = new Date(year, month, day);
+      const dow = date.getDay();
+      cells.push({ day, date, off: dow === 0 || dow === 6, past: date < today, booked: this.bookedOn(date) });
+    }
+    return cells;
+  }
+
+
+  reserve(date: Date, name = '', section = ''): boolean {
+    if (!name.trim() || !section.trim() || !Number.isFinite(date.getTime()) || this.store.isPast(date) || this.store.isWeekend(date) || this.bookedOn(date) >= this.seats) return false;
+    let student = this.store.students.find(s => s.name.toLowerCase() === name.trim().toLowerCase() && s.section.toLowerCase() === section.trim().toLowerCase());
+    if (!student) { this.store.addStudent(name, section); student = this.store.students[this.store.students.length - 1]; }
+    return this.store.addBooking(this.key(date), student.id);
+  }
+}
+=== C:\SCcured v11.01.2026\src\app\unified.spec.ts ===
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { AuthService, adminGuard, officerGuard } from './auth.service';
+import { DataService } from './data.service';
+import { LibraryDataService, toKey } from './admin/services/library-data.service';
+
+describe('Unified roles and library workflow', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+  });
+  it('isolates admin and officer routes and clears access on logout', () => {
+    const auth = TestBed.inject(AuthService);
+    const check = (guard: typeof adminGuard) => TestBed.runInInjectionContext(() => guard({} as never, {} as never));
+    expect(check(adminGuard)).not.toBe(true);
+    auth.signInDemo('student', 'student');
+    expect(check(adminGuard)).not.toBe(true);
+    expect(check(officerGuard)).not.toBe(true);
+    auth.signInDemo('officer', 'officer');
+    expect(check(officerGuard)).toBe(true);
+    expect(check(adminGuard)).not.toBe(true);
+    expect(auth.loginAdmin('admin', 'wrong')).toBe(false);
+    expect(auth.loginAdmin('admin', 'admin123')).toBe(true);
+    expect(check(adminGuard)).toBe(true);
+    expect(check(officerGuard)).not.toBe(true);
+    auth.signOut();
+    expect(check(adminGuard)).not.toBe(true);
+  });
+  it('shares bookings, capacity, edits, attendance, hours and deletion across roles', () => {
+    const ds = TestBed.inject(DataService);
+    const admin = TestBed.inject(LibraryDataService);
+    const day = new Date(); day.setDate(day.getDate() + 7); day.setHours(8, 0, 0, 0);
+    while (day.getDay() === 0 || day.getDay() === 6) day.setDate(day.getDate() + 1);
+    expect(ds.reserve(day, 'Merge Student', 'BSIT')).toBe(true);
+    expect(ds.reserve(day, 'Merge Student', 'BSIT')).toBe(false);
+    const student = admin.students.find(s => s.name === 'Merge Student')!;
+    const duty = admin.dutiesOn(toKey(day))[0].duty;
+    expect(admin.hoursFor(student.id)).toBe(0);
+    admin.updateStudent(student.id, 'Updated Student', 'BSIT 2');
+    expect(ds.recordsOn(day)[0].name).toBe('Updated Student');
+    for (let i = 0; i < 4; i++) expect(ds.reserve(day, 'Other '+i, 'BSIT')).toBe(true);
+    expect(ds.reserve(day, 'Overflow', 'BSIT')).toBe(false);
+    expect(ds.recordTime(duty.id, 'out', 'photo', day)).toBe(false);
+    expect(ds.recordTime(duty.id, 'in', '', day)).toBe(false);
+    expect(ds.recordTime(duty.id, 'in', 'in-photo', day)).toBe(true);
+    expect(ds.recordTime(duty.id, 'in', 'again', day)).toBe(false);
+    day.setHours(17);
+    expect(ds.recordTime(duty.id, 'out', 'out-photo', day)).toBe(true);
+    expect(duty.hours).toBe(9);
+    expect(ds.recordsOn(day)[0].outPhoto).toBe('out-photo');
+    // Use the attendance day as today when inspecting completed service totals.
+    admin.today = () => new Date(day.getFullYear(), day.getMonth(), day.getDate());
+    expect(admin.hoursFor(student.id)).toBe(9);
+    const restored = new LibraryDataService();
+    expect(restored.duties.find(d => d.id === duty.id)?.outPhoto).toBe('out-photo');
+    admin.removeBooking(duty.id);
+    expect(ds.bookedOn(day)).toBe(4);
+    expect(ds.reserve(day, 'Updated Student', 'BSIT 2')).toBe(true);
+    admin.removeStudent(student.id);
+    expect(ds.recordsOn(day).some(r => r.name === 'Updated Student')).toBe(false);
+  });
+  it('rejects past dates, weekends and missing students from both booking entry points', () => {
+    const ds = TestBed.inject(DataService);
+    const admin = TestBed.inject(LibraryDataService);
+    expect(ds.reserve(new Date(2020,0,1), 'Past', 'BSIT')).toBe(false);
+    expect(admin.addBooking('2020-01-01', admin.students[0].id)).toBe(false);
+    expect(admin.addBooking('2099-02-31', admin.students[0].id)).toBe(false);
+    expect(admin.addBooking('2099-01-05', -1)).toBe(false);
+    const weekend = new Date(2099,0,1);
+    while (weekend.getDay() !== 0) weekend.setDate(weekend.getDate()+1);
+    expect(ds.reserve(weekend, 'Weekend', 'BSIT')).toBe(false);
+  });
+});
