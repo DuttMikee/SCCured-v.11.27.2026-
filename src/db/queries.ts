@@ -256,6 +256,44 @@ export async function signInNonAdminRole(identifier: string, role: 'student' | '
   try {
     const clean = identifier.trim();
     if (!clean) return null;
+
+    if (role === 'student') {
+      const [studentRow] = await db
+        .select()
+        .from(students)
+        .where(sql`lower(${students.studentNumber}) = lower(${clean})`)
+        .limit(1);
+
+      const lookupUsername = studentRow?.studentNumber ?? clean;
+      const existing = await db
+        .select()
+        .from(users)
+        .where(sql`lower(${users.username}) = lower(${lookupUsername})`)
+        .limit(1);
+
+      if (existing[0]) {
+        if (existing[0].role !== 'student' || existing[0].status !== 'active') return null;
+        await logAudit(existing[0].userId, 'ROLE_LOGIN:student');
+        return existing[0];
+      }
+
+      if (!studentRow) {
+        return null;
+      }
+
+      const [inserted] = await db
+        .insert(users)
+        .values({
+          username: studentRow.studentNumber,
+          passwordHash: 'session_access',
+          role: 'student',
+          status: 'active',
+        })
+        .returning();
+      await logAudit(inserted.userId, 'ROLE_LOGIN:student');
+      return inserted;
+    }
+
     const existing = await db
       .select()
       .from(users)

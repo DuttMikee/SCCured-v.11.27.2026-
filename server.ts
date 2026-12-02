@@ -100,7 +100,11 @@ app.post('/api/auth/login', async (req, res) => {
 
     const user = await signInNonAdminRole(identity, role);
     if (!user) {
-      res.status(401).json({ error: 'Invalid credentials for selected role.' });
+      if (role === 'student') {
+        res.status(404).json({ error: 'Student number does not exist in the database.' });
+      } else {
+        res.status(401).json({ error: 'Invalid credentials for selected role.' });
+      }
       return;
     }
     const sessionUser = { userId: user.userId, username: user.username, role };
