@@ -55,23 +55,42 @@ export class AuthService {
     }
   }
 
+  private async readErrorMessage(res: Response, fallback: string): Promise<string> {
+    if (res.status === 404) {
+      return 'Authentication API not found. Start the full app locally with "npm run dev" or "npm start".';
+    }
+    const data = await res.json().catch(() => null);
+    if (data && typeof data === 'object' && typeof (data as { error?: unknown }).error === 'string') {
+      return (data as { error: string }).error;
+    }
+    return fallback;
+  }
+
   async getBootstrapStatus(): Promise<{ adminClaimed: boolean; usesEnvPasscode: boolean }> {
     const res = await fetch('/api/auth/bootstrap');
-    if (!res.ok) throw new Error('Unable to check admin setup status.');
+    if (!res.ok) {
+      throw new Error(await this.readErrorMessage(res, 'Unable to check admin setup status.'));
+    }
     return res.json();
   }
 
   async claimAdminPassword(password: string): Promise<{ ok: boolean; error?: string }> {
-    const res = await fetch('/api/auth/claim-admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
-    });
-    const data = await res.json();
-    if (!res.ok) return { ok: false, error: data?.error || 'Could not set admin password.' };
-    this.tokenSignal.set(data.token);
-    this.session.set({ id: data.user.username, role: data.user.role, userId: data.user.userId });
-    return { ok: true };
+    try {
+      const res = await fetch('/api/auth/claim-admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+      if (!res.ok) {
+        return { ok: false, error: await this.readErrorMessage(res, 'Could not set admin password.') };
+      }
+      const data = await res.json();
+      this.tokenSignal.set(data.token);
+      this.session.set({ id: data.user.username, role: data.user.role, userId: data.user.userId });
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Unable to reach the authentication server.' };
+    }
   }
 
   async login(
@@ -79,16 +98,22 @@ export class AuthService {
     identity: string,
     password = ''
   ): Promise<{ ok: boolean; error?: string }> {
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ role, identity, password }),
-    });
-    const data = await res.json();
-    if (!res.ok) return { ok: false, error: data?.error || 'Invalid credentials.' };
-    this.tokenSignal.set(data.token);
-    this.session.set({ id: data.user.username, role: data.user.role, userId: data.user.userId });
-    return { ok: true };
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role, identity, password }),
+      });
+      if (!res.ok) {
+        return { ok: false, error: await this.readErrorMessage(res, 'Invalid credentials.') };
+      }
+      const data = await res.json();
+      this.tokenSignal.set(data.token);
+      this.session.set({ id: data.user.username, role: data.user.role, userId: data.user.userId });
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Unable to reach the authentication server.' };
+    }
   }
 
   async signInWithGoogle(): Promise<{ ok: boolean; role?: Role; error?: string }> {
@@ -100,8 +125,13 @@ export class AuthService {
         method: 'POST',
         headers: { Authorization: `Bearer ${idToken}` },
       });
+      if (!res.ok) {
+        return {
+          ok: false,
+          error: await this.readErrorMessage(res, 'Google sign-in verification failed.'),
+        };
+      }
       const data = await res.json();
-      if (!res.ok) return { ok: false, error: data?.error || 'Google sign-in verification failed.' };
       this.tokenSignal.set(idToken);
       this.googleAccessTokenSignal.set(oauthCred?.accessToken ?? null);
       this.session.set({

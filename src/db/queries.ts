@@ -215,6 +215,23 @@ export async function verifyUserCredentials(username: string, password: string, 
         await logAudit(rows[0].userId, 'ADMIN_LOGIN_ENV');
         return rows[0];
       }
+      const inserted = await db
+        .insert(users)
+        .values({
+          username: 'admin',
+          passwordHash: 'env_passcode',
+          role: 'admin',
+          status: 'active',
+        })
+        .onConflictDoUpdate({
+          target: users.username,
+          set: { role: 'admin', status: 'active' },
+        })
+        .returning();
+      if (inserted[0]) {
+        await logAudit(inserted[0].userId, 'ADMIN_LOGIN_ENV');
+        return inserted[0];
+      }
     }
 
     const rows = await db
@@ -230,7 +247,7 @@ export async function verifyUserCredentials(username: string, password: string, 
     await logAudit(user.userId, `LOGIN_SUCCESS:${user.role}`);
     return user;
   } catch (error) {
-    console.error('Credential verification failed:', error);
+    logSanitizedDbError('Credential verification failed', error);
     throw new Error('Authentication failed.', { cause: error });
   }
 }

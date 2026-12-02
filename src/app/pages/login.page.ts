@@ -1,4 +1,5 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService, Role } from '../auth.service';
 
@@ -32,44 +33,43 @@ import { AuthService, Role } from '../auth.service';
         </button>
       </div>
 
-      @if (role === 'admin' && needsClaim()) {
-        <form class="card" (ngSubmit)="claimAdmin()">
+      @if (selectedRole() === 'admin' && needsClaim()) {
+        <form class="card" [formGroup]="claimForm" (ngSubmit)="claimAdmin()">
           <h2>Set up administrator password</h2>
           <p class="muted">No administrator password is configured yet. Create one to secure admin access.</p>
           <label for="claim-password">New admin password</label>
           <input
             id="claim-password"
-            name="claimPassword"
+            formControlName="claimPassword"
             class="field"
             type="password"
-            [(ngModel)]="claimPassword"
             placeholder="At least 6 characters"
             autocomplete="new-password"
           />
           @if (error()) { <p role="alert">{{ error() }}</p> }
-          <ion-button type="submit" [disabled]="claimPassword.trim().length < 6 || isSigningIn()">
+          <ion-button type="submit" [disabled]="claimForm.controls.claimPassword.value.trim().length < 6 || isSigningIn()">
             Set admin password &amp; continue
           </ion-button>
         </form>
       } @else {
-        <form class="card" (ngSubmit)="signIn()">
-          <h2>{{ role === 'admin' ? 'Admin' : role === 'officer' ? 'Officer in Charge' : 'Student' }} access</h2>
+        <form class="card" [formGroup]="loginForm" (ngSubmit)="signIn()">
+          <h2>{{ selectedRole() === 'admin' ? 'Admin' : selectedRole() === 'officer' ? 'Officer in Charge' : 'Student' }} access</h2>
           <label for="role">Role</label>
-          <select id="role" name="role" class="field" [(ngModel)]="role" (ngModelChange)="onRoleChange()">
+          <select id="role" formControlName="role" class="field" (change)="onRoleChange()">
             <option value="admin">Admin</option>
             <option value="student">Student</option>
             <option value="officer">Officer in Charge</option>
           </select>
-          <label for="identity">{{ role === 'admin' ? 'Username' : role === 'officer' ? 'Staff ID' : 'Student number' }}</label>
-          <input id="identity" name="identity" class="field" [(ngModel)]="identity" placeholder="Enter your ID" />
-          @if (role === 'admin') {
+          <label for="identity">{{ selectedRole() === 'admin' ? 'Username' : selectedRole() === 'officer' ? 'Staff ID' : 'Student number' }}</label>
+          <input id="identity" formControlName="identity" class="field" placeholder="Enter your ID" />
+          @if (selectedRole() === 'admin') {
             <label for="password">Password</label>
-            <input id="password" name="password" class="field" type="password" [(ngModel)]="password" autocomplete="current-password" />
+            <input id="password" formControlName="password" class="field" type="password" autocomplete="current-password" />
           }
           @if (error()) { <p role="alert">{{ error() }}</p> }
-          <p class="muted">{{ role === 'officer' ? 'Review library duty schedules and record student attendance.' : 'Reserve library duty and browse student research.' }}</p>
-          <ion-button type="submit" [disabled]="!identity.trim() || isSigningIn()">
-            Continue as {{ role === 'admin' ? 'Admin' : role === 'officer' ? 'Officer in Charge' : 'Student' }}
+          <p class="muted">{{ selectedRole() === 'officer' ? 'Review library duty schedules and record student attendance.' : 'Reserve library duty and browse student research.' }}</p>
+          <ion-button type="submit" [disabled]="!loginForm.controls.identity.value.trim() || isSigningIn()">
+            Continue as {{ selectedRole() === 'admin' ? 'Admin' : selectedRole() === 'officer' ? 'Officer in Charge' : 'Student' }}
           </ion-button>
         </form>
       }
@@ -78,29 +78,46 @@ import { AuthService, Role } from '../auth.service';
   </ion-content>`,
 })
 export class LoginPage implements OnInit {
-  router = inject(Router);
-  auth = inject(AuthService);
-  requestedRole = inject(ActivatedRoute).snapshot.queryParamMap.get('role');
-  role: Role = this.requestedRole === 'admin' || this.requestedRole === 'officer' ? this.requestedRole : 'student';
-  password = '';
-  claimPassword = '';
-  identity = '';
+  private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
+  private readonly requestedRole = inject(ActivatedRoute).snapshot.queryParamMap.get('role');
+  private readonly initialRole: Role =
+    this.requestedRole === 'admin' || this.requestedRole === 'officer' ? this.requestedRole : 'student';
+
+  selectedRole = signal<Role>(this.initialRole);
   error = signal('');
   isSigningIn = signal(false);
   needsClaim = signal(false);
+
+  loginForm = new FormGroup({
+    role: new FormControl<Role>(this.initialRole, { nonNullable: true }),
+    identity: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    password: new FormControl('', { nonNullable: true }),
+  });
+
+  claimForm = new FormGroup({
+    claimPassword: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+  });
 
   async ngOnInit() {
     try {
       const status = await this.auth.getBootstrapStatus();
       this.needsClaim.set(!status.adminClaimed);
-    } catch {
+    } catch (err: unknown) {
       this.needsClaim.set(false);
+      if (err instanceof Error && err.message) {
+        this.error.set(err.message);
+      }
     }
   }
 
   onRoleChange() {
+    const nextRole = this.loginForm.controls.role.value;
+    this.selectedRole.set(nextRole);
     this.error.set('');
-    if (this.role !== 'admin') this.password = '';
+    if (nextRole !== 'admin') {
+      this.loginForm.controls.password.setValue('');
+    }
   }
 
   private routeForRole(r: Role) {
@@ -124,33 +141,42 @@ export class LoginPage implements OnInit {
   }
 
   async claimAdmin() {
-    if (this.claimPassword.trim().length < 6 || this.isSigningIn()) return;
+    const pwd = this.claimForm.controls.claimPassword.value.trim();
+    if (pwd.length < 6 || this.isSigningIn()) return;
     this.isSigningIn.set(true);
     this.error.set('');
     try {
-      const res = await this.auth.claimAdminPassword(this.claimPassword.trim());
+      const res = await this.auth.claimAdminPassword(pwd);
       if (!res.ok) {
         this.error.set(res.error || 'Could not claim admin password.');
         return;
       }
       this.needsClaim.set(false);
       await this.router.navigateByUrl('/admin/students');
+    } catch {
+      this.error.set('Could not reach the authentication server.');
     } finally {
       this.isSigningIn.set(false);
     }
   }
 
   async signIn() {
-    if (!this.identity.trim() || this.isSigningIn()) return;
+    const role = this.loginForm.controls.role.value;
+    const identity = this.loginForm.controls.identity.value.trim();
+    const password = this.loginForm.controls.password.value;
+    this.selectedRole.set(role);
+    if (!identity || this.isSigningIn()) return;
     this.isSigningIn.set(true);
     this.error.set('');
     try {
-      const res = await this.auth.login(this.role, this.identity, this.password);
+      const res = await this.auth.login(role, identity, password);
       if (!res.ok) {
         this.error.set(res.error || 'Invalid credentials.');
         return;
       }
-      await this.router.navigateByUrl(this.routeForRole(this.role));
+      await this.router.navigateByUrl(this.routeForRole(role));
+    } catch {
+      this.error.set('Could not reach the authentication server.');
     } finally {
       this.isSigningIn.set(false);
     }

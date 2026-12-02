@@ -64,6 +64,12 @@ app.post('/api/auth/claim-admin', async (req, res) => {
     const token = createSessionToken(sessionUser);
     res.status(201).json({ token, user: sessionUser });
   } catch (error: unknown) {
+    if (isDatabaseConnectionError(error)) {
+      res.status(503).json({
+        error: 'Database is not connected. Configure SUPABASE_DB_* in your local .env file.',
+      });
+      return;
+    }
     const msg = error instanceof Error ? error.message : 'Unable to claim admin password.';
     res.status(409).json({ error: msg });
   }
@@ -101,6 +107,12 @@ app.post('/api/auth/login', async (req, res) => {
     const token = createSessionToken(sessionUser);
     res.json({ token, user: sessionUser });
   } catch (error: unknown) {
+    if (isDatabaseConnectionError(error)) {
+      res.status(503).json({
+        error: 'Database is not connected. Configure SUPABASE_DB_* in your local .env file.',
+      });
+      return;
+    }
     const msg = error instanceof Error ? error.message : 'Login failed.';
     res.status(500).json({ error: msg });
   }
@@ -113,8 +125,16 @@ app.post('/api/auth/firebase', async (req, res) => {
     return;
   }
   const idToken = authHeader.slice('Bearer '.length).trim();
+  let decoded;
   try {
-    const decoded = await adminAuth.verifyIdToken(idToken);
+    decoded = await adminAuth.verifyIdToken(idToken);
+  } catch (error) {
+    console.error('Firebase token exchange failed:', error);
+    res.status(401).json({ error: 'Invalid Firebase token.' });
+    return;
+  }
+
+  try {
     const dbUser = await getOrCreateFirebaseUser(decoded.uid, decoded.email ?? decoded.uid);
     res.json({
       user: {
@@ -124,8 +144,14 @@ app.post('/api/auth/firebase', async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Firebase token exchange failed:', error);
-    res.status(401).json({ error: 'Invalid Firebase token.' });
+    if (isDatabaseConnectionError(error)) {
+      res.status(503).json({
+        error: 'Database is not connected. Configure SUPABASE_DB_* in your local .env file.',
+      });
+      return;
+    }
+    console.error('Firebase user database sync failed:', error);
+    res.status(500).json({ error: 'Could not sync signed-in account with database.' });
   }
 });
 
