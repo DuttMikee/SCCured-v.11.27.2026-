@@ -69,7 +69,7 @@ import { GOAL_HOURS } from '../admin/services/library-data.service';
                   <div class="empty-state">
                     <ion-icon name="calendar-clear-outline"></ion-icon>
                     <strong>No upcoming duties</strong>
-                    <span>Reserve a weekday slot to continue your hours.</span>
+                    <span>Reserve a duty slot (Mon–Sat) to continue your hours.</span>
                   </div>
                 }
               </div>

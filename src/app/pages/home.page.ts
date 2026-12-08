@@ -97,7 +97,7 @@ export class HomePage {
   get left() { return Math.max(0, this.ds.seats - this.booked); }
   steps = [
     { n: 1, t: 'Sign in', d: 'Use your student number. Your name and section come from your record.' },
-    { n: 2, t: 'Choose a weekday', d: 'See open seats on the calendar and pick a date that works for you.' },
+    { n: 2, t: 'Choose a duty day', d: 'See open seats on the calendar (Mon–Sat) and pick a date that works for you.' },
     { n: 3, t: 'Confirm your reservation', d: 'Review your details and keep your confirmation for duty day.' },
   ];
 }

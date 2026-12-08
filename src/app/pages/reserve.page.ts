@@ -39,7 +39,7 @@ import { AuthService } from '../auth.service';
             <div class="head-text">
               <p class="eyebrow">Student Library Duty Social Contract</p>
               <h1 class="page-title">Reserve a duty slot</h1>
-              <p class="page-sub">Pick an open weekday. The booking is saved to your student record.</p>
+              <p class="page-sub">Pick an open day (Mon–Sat). The booking is saved to your student record.</p>
             </div>
           </div>
 
@@ -94,7 +94,7 @@ import { AuthService } from '../auth.service';
                   <span><i></i>Open</span>
                   <span><i class="few"></i>1 seat left</span>
                   <span><i class="full"></i>Full</span>
-                  <span><i class="off"></i>Weekend / past</span>
+                  <span><i class="off"></i>Sunday / past</span>
                   <span><i class="sel"></i>Selected</span>
                 </div>
               </div>
@@ -116,7 +116,7 @@ import { AuthService } from '../auth.service';
                 <div class="empty-state">
                   <ion-icon name="calendar-outline"></ion-icon>
                   <strong>No date selected</strong>
-                  <span>Pick an open weekday on the calendar.</span>
+                  <span>Pick an open day (Mon–Sat) on the calendar.</span>
                 </div>
               }
 
@@ -130,7 +130,7 @@ import { AuthService } from '../auth.service';
               </ion-button>
               <div class="info-box">
                 <ion-icon name="information-circle-outline"></ion-icon>
-                <div><strong>Schedule rules</strong>Weekdays only · {{ ds.seats }} seats per day · one booking per student per date.</div>
+                <div><strong>Schedule rules</strong>Monday–Saturday · {{ ds.seats }} seats per day · one booking per student per date.</div>
               </div>
             </aside>
           </div>
@@ -157,7 +157,7 @@ export class ReservePage {
   get detailsDone() { return !!this.section.trim() && !!this.name.trim(); }
   isToday(c: Cell) { return this.ds.key(c.date) === this.ds.key(new Date()); }
   dayStatus(c: Cell) {
-    if (c.off) return 'weekend, unavailable';
+    if (c.off) return 'Sunday, unavailable';
     if (c.past) return 'past date, unavailable';
     const left = this.ds.seats - c.booked;
     return left <= 0 ? 'full' : left + (left === 1 ? ' seat' : ' seats') + ' available';

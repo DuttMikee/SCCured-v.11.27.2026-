@@ -7,10 +7,17 @@ import { SharedPublicModule } from '../shared/shared-public.module';
 import { AttendancePage } from './attendance.page';
 import { LiveClockComponent } from './live-clock.component';
 import { OfficerDashboardPage } from './officer-dashboard.page';
+import { OfficerDutyAlertComponent } from './officer-duty-alert.component';
 import { OfficerSchedulePage } from './officer-schedule.page';
 
 @NgModule({
-  declarations: [OfficerDashboardPage, OfficerSchedulePage, AttendancePage, LiveClockComponent],
+  declarations: [
+    OfficerDashboardPage,
+    OfficerSchedulePage,
+    AttendancePage,
+    LiveClockComponent,
+    OfficerDutyAlertComponent,
+  ],
   imports: [
     CommonModule,
     FormsModule,

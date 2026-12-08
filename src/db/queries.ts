@@ -1,5 +1,6 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { and, desc, eq, sql } from 'drizzle-orm';
+import { resolveAllowedGoogleRole } from '../lib/google-access.ts';
 import { db } from './index.ts';
 import {
   attendance,
@@ -88,11 +89,12 @@ function parseDateParts(dateKey: string): { year: number; month: number; day: nu
   return { year: y, month: m, day: d };
 }
 
-function isWeekendKey(dateKey: string): boolean {
+export function isClosedDayKey(dateKey: string): boolean {
   const p = parseDateParts(dateKey);
   if (!p) return true;
   const dow = new Date(p.year, p.month - 1, p.day).getDay();
-  return dow === 0 || dow === 6;
+  // Library duty runs Monday–Saturday; only Sunday (0) is closed.
+  return dow === 0;
 }
 
 function isPastKey(dateKey: string): boolean {
@@ -122,12 +124,38 @@ export async function logSync(recordId: string, tableName: string, syncStatus = 
   }
 }
 
-export async function getOrCreateFirebaseUser(uid: string, email: string) {
-  try {
-    const cleanEmail = email.trim().toLowerCase() || uid;
-    const adminEmail = (process.env['ADMIN_EMAIL'] || 'damndolla34@gmail.com').trim().toLowerCase();
-    const defaultRole: AppRole = cleanEmail === adminEmail ? 'admin' : 'officer';
+export class ForbiddenGoogleError extends Error {
+  readonly status = 403;
+  constructor(message: string) {
+    super(message);
+    this.name = 'ForbiddenGoogleError';
+  }
+}
 
+export async function getOrCreateFirebaseUser(uid: string, email: string | undefined, requestedRole?: AppRole) {
+  if (requestedRole === 'student') {
+    throw new ForbiddenGoogleError('Google sign-in is disabled for students. Sign in with your student number.');
+  }
+
+  const cleanEmail = (email ?? '').trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    throw new ForbiddenGoogleError('A verified Google email address is required.');
+  }
+
+  const allowedRole = resolveAllowedGoogleRole(cleanEmail);
+  if (!allowedRole) {
+    throw new ForbiddenGoogleError('This Google account is not authorized for Officer in Charge or Admin access.');
+  }
+
+  if (requestedRole && requestedRole !== allowedRole) {
+    const allowedLabel = allowedRole === 'admin' ? 'Admin' : 'Officer in Charge';
+    const requestedLabel = requestedRole === 'admin' ? 'Admin' : 'Officer in Charge';
+    throw new ForbiddenGoogleError(
+      `This Google account is authorized for ${allowedLabel} access, not ${requestedLabel}.`
+    );
+  }
+
+  try {
     const existing = await db
       .select()
       .from(users)
@@ -135,6 +163,20 @@ export async function getOrCreateFirebaseUser(uid: string, email: string) {
       .limit(1);
 
     if (existing[0]) {
+      if (
+        existing[0].role !== allowedRole ||
+        existing[0].status !== 'active' ||
+        existing[0].username !== cleanEmail
+      ) {
+        const [updated] = await db
+          .update(users)
+          .set({ role: allowedRole, status: 'active', username: cleanEmail })
+          .where(eq(users.userId, existing[0].userId))
+          .returning();
+        void logAudit(updated.userId, `FIREBASE_LOGIN:${updated.role}`);
+        return updated;
+      }
+      void logAudit(existing[0].userId, `FIREBASE_LOGIN:${existing[0].role}`);
       return existing[0];
     }
 
@@ -144,18 +186,19 @@ export async function getOrCreateFirebaseUser(uid: string, email: string) {
         firebaseUid: uid,
         username: cleanEmail,
         passwordHash: 'firebase_oauth',
-        role: defaultRole,
+        role: allowedRole,
         status: 'active',
       })
       .onConflictDoUpdate({
         target: users.username,
-        set: { firebaseUid: uid, status: 'active' },
+        set: { firebaseUid: uid, role: allowedRole, status: 'active' },
       })
       .returning();
 
     void logAudit(inserted[0].userId, `FIREBASE_LOGIN:${inserted[0].role}`);
     return inserted[0];
   } catch (error) {
+    if (error instanceof ForbiddenGoogleError) throw error;
     console.error('Failed to sync Firebase user:', error);
     throw new Error('Authentication sync failed.', { cause: error });
   }
@@ -375,7 +418,7 @@ export async function createPublicReservation(dateKey: string, fullName: string,
   try {
     const cleanName = fullName.trim();
     const cleanSection = section.trim();
-    if (!cleanName || !cleanSection || !parseDateParts(dateKey) || isPastKey(dateKey) || isWeekendKey(dateKey)) {
+    if (!cleanName || !cleanSection || !parseDateParts(dateKey) || isPastKey(dateKey) || isClosedDayKey(dateKey)) {
       return { ok: false as const, reason: 'Invalid date or student details.' };
     }
 
@@ -614,7 +657,7 @@ export async function deleteStudentRecord(studentId: string, actorUserId: string
 
 export async function addAdminReservation(dateKey: string, studentId: string, actorUserId: string) {
   try {
-    if (!parseDateParts(dateKey) || isPastKey(dateKey) || isWeekendKey(dateKey)) {
+    if (!parseDateParts(dateKey) || isPastKey(dateKey) || isClosedDayKey(dateKey)) {
       return { ok: false as const, reason: 'Invalid date.' };
     }
     const stu = (await db.select().from(students).where(eq(students.studentId, studentId)).limit(1))[0];

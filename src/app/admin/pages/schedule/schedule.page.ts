@@ -46,8 +46,8 @@ export class SchedulePage implements OnInit {
 
   ngOnInit() {
     let start = this.data.today();
-    // if today is a weekend, start on the next weekday
-    while (this.data.isWeekend(start)) {
+    // if today is Sunday (closed), start on the next open duty day
+    while (this.data.isClosedDay(start)) {
       start = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
     }
     this.selectedKey = toKey(start);
@@ -74,7 +74,7 @@ export class SchedulePage implements OnInit {
         date,
         key,
         day: i + 1,
-        off: this.data.isWeekend(date),
+        off: this.data.isClosedDay(date),
         past: this.data.isPast(date),
         booked: this.data.seatsBooked(key),
       };

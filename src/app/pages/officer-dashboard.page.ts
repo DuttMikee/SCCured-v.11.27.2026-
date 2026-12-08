@@ -27,6 +27,8 @@ import { DataService } from '../data.service';
           </div>
         </div>
 
+        <app-officer-duty-alert></app-officer-duty-alert>
+
         <div class="officer-stats">
           <div class="card stat">
             <span class="stat-icon"><ion-icon name="people-outline"></ion-icon></span>

@@ -1,5 +1,8 @@
 import { Injectable, computed, inject } from '@angular/core';
 import { LibraryDataService, toKey } from './admin/services/library-data.service';
+import { DutyCoverageAlert, buildTomorrowCoverageAlert } from './duty-coverage';
+
+export type { DutyCoverageAlert };
 
 export interface Capstone {
   id: number;
@@ -79,6 +82,12 @@ export class DataService {
     },
   ];
 
+  readonly tomorrowCoverageAlert = computed<DutyCoverageAlert | null>(() => {
+    this.store.revision();
+    if (!this.store.hasLoaded()) return null;
+    return buildTomorrowCoverageAlert((key) => this.store.seatsBooked(key), this.seats);
+  });
+
   readonly records = computed<DutyRecord[]>(() => {
     this.store.revision();
     return this.store.duties.flatMap((d) => {
@@ -150,7 +159,7 @@ export class DataService {
       cells.push({
         day,
         date,
-        off: dow === 0 || dow === 6,
+        off: dow === 0,
         past: date < today,
         booked: this.bookedOn(date),
       });

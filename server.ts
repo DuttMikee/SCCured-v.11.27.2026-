@@ -3,6 +3,8 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  type AppRole,
+  ForbiddenGoogleError,
   addAdminReservation,
   addStudentRecord,
   attachServiceProof,
@@ -156,8 +158,17 @@ app.post('/api/auth/firebase', async (req, res) => {
     return;
   }
 
+  if (!decoded.email || decoded.email_verified === false) {
+    res.status(403).json({ error: 'A verified Google email address is required.' });
+    return;
+  }
+
+  const rawRole = req.body?.role;
+  const requestedRole: AppRole | undefined =
+    rawRole === 'admin' || rawRole === 'officer' || rawRole === 'student' ? rawRole : undefined;
+
   try {
-    const dbUser = await getOrCreateFirebaseUser(decoded.uid, decoded.email ?? decoded.uid);
+    const dbUser = await getOrCreateFirebaseUser(decoded.uid, decoded.email, requestedRole);
     res.json({
       user: {
         userId: dbUser.userId,
@@ -166,6 +177,10 @@ app.post('/api/auth/firebase', async (req, res) => {
       },
     });
   } catch (error) {
+    if (error instanceof ForbiddenGoogleError) {
+      res.status(403).json({ error: error.message });
+      return;
+    }
     if (isDatabaseConnectionError(error)) {
       res.status(503).json({
         error: 'Database is not connected. Configure SUPABASE_DB_* in your local .env file.',
@@ -231,7 +246,7 @@ app.post('/api/me/reserve', requireAuth, requireRole('student'), async (req: Aut
         result.reason === 'Capacity reached or already booked.'
           ? 'That day is full, or you already have a booking on it.'
           : result.reason === 'Invalid date.'
-            ? 'Choose a weekday from today onward.'
+            ? 'Choose an open duty day (Mon–Sat) from today onward.'
             : result.reason;
       res.status(400).json({ error: reason });
       return;

@@ -154,16 +154,27 @@ export class AuthService {
     }
   }
 
-  async signInWithGoogle(): Promise<{ ok: boolean; role?: Role; error?: string }> {
+  async signInWithGoogle(role: Role = 'officer'): Promise<{ ok: boolean; role?: Role; error?: string }> {
+    if (role === 'student') {
+      return {
+        ok: false,
+        error: 'Google sign-in is disabled for students. Sign in with your student number.',
+      };
+    }
     try {
       const cred = await signInWithPopup(auth, googleAuthProvider);
       const oauthCred = GoogleAuthProvider.credentialFromResult(cred);
       const idToken = await cred.user.getIdToken();
       const res = await fetch('/api/auth/firebase', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${idToken}` },
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ role }),
       });
       if (!res.ok) {
+        await firebaseSignOut(auth).catch(() => {});
         return {
           ok: false,
           error: await this.readErrorMessage(res, 'Google sign-in verification failed.'),
@@ -177,7 +188,6 @@ export class AuthService {
         role: data.user.role,
         userId: data.user.userId,
       });
-      if (data.user.role === 'student') await this.loadMyRecords();
       return { ok: true, role: data.user.role };
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Google sign-in cancelled or failed.';
@@ -186,11 +196,31 @@ export class AuthService {
   }
 
   async connectGoogleSheets(): Promise<{ ok: boolean; error?: string }> {
+    const currentRole = this.session()?.role;
+    if (currentRole !== 'admin' && currentRole !== 'officer') {
+      return { ok: false, error: 'Google Sheets access is restricted to authorized staff.' };
+    }
     try {
       const cred = await signInWithPopup(auth, googleAuthProvider);
       const oauthCred = GoogleAuthProvider.credentialFromResult(cred);
       if (!oauthCred?.accessToken) {
         return { ok: false, error: 'Google Sheets permission was not granted.' };
+      }
+      const idToken = await cred.user.getIdToken();
+      const res = await fetch('/api/auth/firebase', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ role: currentRole }),
+      });
+      if (!res.ok) {
+        await firebaseSignOut(auth).catch(() => {});
+        return {
+          ok: false,
+          error: await this.readErrorMessage(res, 'This Google account is not authorized for Google Sheets access.'),
+        };
       }
       this.googleAccessTokenSignal.set(oauthCred.accessToken);
       return { ok: true };

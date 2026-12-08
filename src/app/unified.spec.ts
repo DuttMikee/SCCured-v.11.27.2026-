@@ -29,15 +29,24 @@ describe('Unified roles and library workflow', () => {
     expect(check(adminGuard)).not.toBe(true);
   });
 
-  it('validates date keys, weekends, past dates, and empty public reservations', async () => {
+  it('validates date keys, allows Saturdays, rejects Sundays and past dates, and rejects empty public reservations', async () => {
     const ds = TestBed.inject(DataService);
     const admin = TestBed.inject(LibraryDataService);
     expect(toKey(fromKey('2026-10-21'))).toBe('2026-10-21');
     expect(await ds.reserve(new Date(2020, 0, 1), 'Past', 'BSIT')).toBe(false);
     expect(await admin.addBooking('2020-01-01', 'missing-id')).toBe(false);
-    const weekend = new Date(2099, 0, 1);
-    while (weekend.getDay() !== 0) weekend.setDate(weekend.getDate() + 1);
-    expect(await ds.reserve(weekend, 'Weekend', 'BSIT')).toBe(false);
+    const sunday = new Date(2099, 0, 1);
+    while (sunday.getDay() !== 0) sunday.setDate(sunday.getDate() + 1);
+    expect(await ds.reserve(sunday, 'Sunday', 'BSIT')).toBe(false);
+    const saturday = new Date(2099, 0, 1);
+    while (saturday.getDay() !== 6) saturday.setDate(saturday.getDate() + 1);
+    expect(admin.isClosedDay(saturday)).toBe(false);
+    expect(admin.isClosedDay(sunday)).toBe(true);
+    const cells = ds.monthCells(saturday.getFullYear(), saturday.getMonth()).filter(Boolean);
+    const satCell = cells.find((c) => c!.day === saturday.getDate());
+    const sunCell = cells.find((c) => c!.day === sunday.getDate());
+    expect(satCell?.off).toBe(false);
+    expect(sunCell?.off).toBe(true);
     expect(await ds.reserve(new Date(2099, 0, 5), '', 'BSIT')).toBe(false);
   });
 });

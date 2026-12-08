@@ -1,4 +1,5 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { DataService } from '../data.service';
 
 @Component({
@@ -19,9 +20,11 @@ import { DataService } from '../data.service';
           <div class="head-text">
             <p class="eyebrow">Officer in Charge</p>
             <h1 class="page-title">Duty schedule</h1>
-            <p class="page-sub">See who is booked for any duty date.</p>
+            <p class="page-sub">See who is booked for any duty date (Mon–Sat).</p>
           </div>
         </div>
+
+        <app-officer-duty-alert [showScheduleLink]="false"></app-officer-duty-alert>
 
         <div class="card">
           <div class="date-bar">
@@ -32,8 +35,15 @@ import { DataService } from '../data.service';
             </div>
             <button type="button" class="icon-btn" aria-label="Next day" (click)="shiftDay(1)"><ion-icon name="chevron-forward"></ion-icon></button>
             <ion-button fill="clear" size="small" (click)="date = ds.key(today)">Today</ion-button>
+            <ion-button fill="clear" size="small" (click)="date = ds.key(tomorrow)">Tomorrow</ion-button>
             <span class="spacer"></span>
-            <span class="chip" [class.danger]="booked >= ds.seats">{{ booked }} / {{ ds.seats }} seats booked</span>
+            @if (isSundaySelected) {
+              <span class="chip gray">Sunday · Closed</span>
+            } @else {
+              <span class="chip" [class.danger]="booked === 0 || booked >= ds.seats" [class.warn]="booked > 0 && booked < ds.seats">
+                {{ booked }} / {{ ds.seats }} seats booked
+              </span>
+            }
           </div>
           <p class="muted">{{ date ? (date | date:'EEEE, d MMMM y') : 'Choose a date' }} · {{ ds.slotLabel }}</p>
 
@@ -72,11 +82,30 @@ import { DataService } from '../data.service';
     </div>
   </ion-content>`,
 })
-export class OfficerSchedulePage {
+export class OfficerSchedulePage implements OnInit {
+  private readonly route = inject(ActivatedRoute);
   ds = inject(DataService);
   date = this.ds.key(new Date());
+
+  ngOnInit() {
+    this.route.queryParamMap.subscribe((params) => {
+      const requested = params.get('date');
+      if (requested && /^\d{4}-\d{2}-\d{2}$/.test(requested)) {
+        this.date = requested;
+      }
+    });
+  }
+
   get today() {
     return new Date();
+  }
+  get tomorrow() {
+    const t = new Date();
+    t.setDate(t.getDate() + 1);
+    return t;
+  }
+  get isSundaySelected() {
+    return !!this.date && new Date(this.date + 'T00:00:00').getDay() === 0;
   }
   shiftDay(n: number) {
     const base = this.date ? new Date(this.date + 'T00:00:00') : new Date();

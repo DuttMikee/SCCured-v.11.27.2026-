@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { adminAuth } from '../lib/firebase-admin.ts';
-import { type AppRole, getOrCreateFirebaseUser } from '../db/queries.ts';
+import { type AppRole, ForbiddenGoogleError, getOrCreateFirebaseUser } from '../db/queries.ts';
 
 export interface SessionUser {
   userId: string;
@@ -64,14 +64,22 @@ export const requireAuth = async (req: AuthRequest, res: Response, next: NextFun
 
   try {
     const decoded = await adminAuth.verifyIdToken(token);
-    const dbUser = await getOrCreateFirebaseUser(decoded.uid, decoded.email ?? decoded.uid);
+    if (!decoded.email || decoded.email_verified === false) {
+      res.status(403).json({ error: 'A verified Google email address is required.' });
+      return;
+    }
+    const dbUser = await getOrCreateFirebaseUser(decoded.uid, decoded.email);
     req.authUser = {
       userId: dbUser.userId,
       username: dbUser.username,
-      role: (dbUser.role as AppRole) || 'student',
+      role: dbUser.role as AppRole,
     };
     next();
   } catch (error) {
+    if (error instanceof ForbiddenGoogleError) {
+      res.status(403).json({ error: error.message });
+      return;
+    }
     console.error('Error verifying auth token:', error);
     res.status(401).json({ error: 'Unauthorized: Invalid token' });
   }

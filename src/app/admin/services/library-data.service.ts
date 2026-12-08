@@ -47,6 +47,7 @@ export class LibraryDataService {
 
   readonly revision = signal(0);
   readonly isLoading = signal(false);
+  readonly hasLoaded = signal(false);
   readonly error = signal<string | null>(null);
 
   students: Student[] = [];
@@ -123,6 +124,7 @@ export class LibraryDataService {
       if (session && token && (session.role === 'admin' || session.role === 'officer')) {
         this.refreshFromServer();
       } else {
+        this.hasLoaded.set(false);
         this.students = [];
         this.duties = [];
         this.revision.update((n) => n + 1);
@@ -134,6 +136,11 @@ export class LibraryDataService {
   today(): Date {
     const n = new Date();
     return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  }
+
+  /** Only Sunday (0) is closed; library duty runs Monday through Saturday. */
+  isClosedDay(d: Date): boolean {
+    return d.getDay() === 0;
   }
 
   isWeekend(d: Date): boolean {
@@ -186,6 +193,7 @@ export class LibraryDataService {
         counts[d.date] = (counts[d.date] ?? 0) + 1;
       }
       this.seatsByDate = { ...this.seatsByDate, ...counts };
+      this.hasLoaded.set(true);
       this.revision.update((n) => n + 1);
     } catch {
       this.error.set('Unable to reach database server.');
@@ -323,7 +331,7 @@ export class LibraryDataService {
       !Number.isFinite(date.getTime()) ||
       toKey(date) !== key ||
       this.isPast(date) ||
-      this.isWeekend(date) ||
+      this.isClosedDay(date) ||
       !this.studentById(studentId)
     ) {
       return false;
@@ -354,7 +362,7 @@ export class LibraryDataService {
       !section.trim() ||
       !Number.isFinite(date.getTime()) ||
       this.isPast(date) ||
-      this.isWeekend(date) ||
+      this.isClosedDay(date) ||
       this.seatsBooked(toKey(date)) >= SEATS_PER_SLOT
     ) {
       return false;

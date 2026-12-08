@@ -40,7 +40,7 @@
               [class.full]="!c.off && !c.past && c.booked >= seats"
               [disabled]="c.off || c.past"
               [attr.aria-pressed]="c.key === selectedKey"
-              [attr.aria-label]="(c.date | date: 'EEEE d MMMM') + ', ' + (c.off ? 'weekend' : c.booked + ' of ' + seats + ' booked')"
+              [attr.aria-label]="(c.date | date: 'EEEE d MMMM') + ', ' + (c.off ? 'Sunday closed' : c.booked + ' of ' + seats + ' booked')"
               (click)="select(c)"
             >
               <span class="num">{{ c.day }}</span>
@@ -52,7 +52,7 @@
             <span><i></i>Open</span>
             <span><i class="few"></i>1 seat left</span>
             <span><i class="full"></i>Full</span>
-            <span><i class="off"></i>Weekend / past</span>
+            <span><i class="off"></i>Sunday / past</span>
             <span><i class="sel"></i>Selected</span>
           </div>
         </section>
