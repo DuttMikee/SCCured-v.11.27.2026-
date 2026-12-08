@@ -13,6 +13,8 @@ import {
   getFullLibraryState,
   getOrCreateFirebaseUser,
   getPublicSummary,
+  getStudentSelfService,
+  describeDatabaseSetupError,
   isDatabaseConnectionError,
   logAudit,
   recordAttendanceEvent,
@@ -41,6 +43,11 @@ app.get('/api/auth/bootstrap', async (_req, res) => {
     const status = await getBootstrapStatus();
     res.json(status);
   } catch (error: unknown) {
+    const setupMsg = describeDatabaseSetupError(error);
+    if (setupMsg) {
+      res.status(503).json({ error: setupMsg });
+      return;
+    }
     const status = isDatabaseConnectionError(error) ? 503 : 500;
     const msg =
       status === 503
@@ -64,6 +71,11 @@ app.post('/api/auth/claim-admin', async (req, res) => {
     const token = createSessionToken(sessionUser);
     res.status(201).json({ token, user: sessionUser });
   } catch (error: unknown) {
+    const setupMsg = describeDatabaseSetupError(error);
+    if (setupMsg) {
+      res.status(503).json({ error: setupMsg });
+      return;
+    }
     if (isDatabaseConnectionError(error)) {
       res.status(503).json({
         error: 'Database is not connected. Configure SUPABASE_DB_* in your local .env file.',
@@ -101,9 +113,9 @@ app.post('/api/auth/login', async (req, res) => {
     const user = await signInNonAdminRole(identity, role);
     if (!user) {
       if (role === 'student') {
-        res.status(404).json({ error: 'Student number does not exist in the database.' });
+        res.status(404).json({ error: 'That student number is not in the library records. Check it, or ask the library to add you.' });
       } else {
-        res.status(401).json({ error: 'Invalid credentials for selected role.' });
+        res.status(401).json({ error: 'No Officer in Charge account uses that Staff ID. Ask the library administrator for access.' });
       }
       return;
     }
@@ -111,6 +123,11 @@ app.post('/api/auth/login', async (req, res) => {
     const token = createSessionToken(sessionUser);
     res.json({ token, user: sessionUser });
   } catch (error: unknown) {
+    const setupMsg = describeDatabaseSetupError(error);
+    if (setupMsg) {
+      res.status(503).json({ error: setupMsg });
+      return;
+    }
     if (isDatabaseConnectionError(error)) {
       res.status(503).json({
         error: 'Database is not connected. Configure SUPABASE_DB_* in your local .env file.',
@@ -164,6 +181,11 @@ app.get('/api/public/summary', async (_req, res) => {
     const summary = await getPublicSummary();
     res.json(summary);
   } catch (error: unknown) {
+    const setupMsg = describeDatabaseSetupError(error);
+    if (setupMsg) {
+      res.status(503).json({ error: setupMsg });
+      return;
+    }
     const status = isDatabaseConnectionError(error) ? 503 : 500;
     const msg =
       status === 503
@@ -175,24 +197,48 @@ app.get('/api/public/summary', async (_req, res) => {
   }
 });
 
-app.post('/api/public/reserve', async (req, res) => {
+// Signed-in student: their own record and duty history.
+app.get('/api/me', requireAuth, requireRole('student'), async (req: AuthRequest, res) => {
+  try {
+    res.json(await getStudentSelfService(req.authUser!.username));
+  } catch (error: unknown) {
+    const setupMsg = describeDatabaseSetupError(error);
+    res.status(setupMsg ? 503 : 500).json({ error: setupMsg ?? 'Could not load your duty records.' });
+  }
+});
+
+// Reserving requires a signed-in student; the booking always uses their own student record.
+app.post('/api/public/reserve', (_req, res) => {
+  res.status(401).json({ error: 'Sign in as a student to reserve a duty slot.' });
+});
+
+app.post('/api/me/reserve', requireAuth, requireRole('student'), async (req: AuthRequest, res) => {
   const dateKey = typeof req.body?.dateKey === 'string' ? req.body.dateKey.trim() : '';
-  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
-  const section = typeof req.body?.section === 'string' ? req.body.section.trim() : '';
-  if (!dateKey || !name || !section) {
-    res.status(400).json({ error: 'Date, name, and section are required.' });
+  if (!dateKey) {
+    res.status(400).json({ error: 'Choose a duty date.' });
     return;
   }
   try {
-    const result = await createPublicReservation(dateKey, name, section);
+    const me = await getStudentSelfService(req.authUser!.username);
+    if (!me.student) {
+      res.status(403).json({ error: 'Your student number is not in the library records. Ask the library to add you.' });
+      return;
+    }
+    const result = await addAdminReservation(dateKey, me.student.id, req.authUser!.userId);
     if (!result.ok) {
-      res.status(400).json({ error: result.reason });
+      const reason =
+        result.reason === 'Capacity reached or already booked.'
+          ? 'That day is full, or you already have a booking on it.'
+          : result.reason === 'Invalid date.'
+            ? 'Choose a weekday from today onward.'
+            : result.reason;
+      res.status(400).json({ error: reason });
       return;
     }
     res.status(201).json(result);
   } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'Reservation failed.';
-    res.status(500).json({ error: msg });
+    const setupMsg = describeDatabaseSetupError(error);
+    res.status(setupMsg ? 503 : 500).json({ error: setupMsg ?? 'Reservation failed. Please try again.' });
   }
 });
 
@@ -361,7 +407,7 @@ app.post('/api/analytics/etl', requireAuth, requireRole('admin', 'officer'), asy
   try {
     const run = await runEtlPipeline();
     const warehouse = await getReportingWarehouseOverview();
-    await logAudit(req.authUser!.userId, `RUN_ETL_PIPELINE:${run.runId}`);
+    void logAudit(req.authUser!.userId, `RUN_ETL_PIPELINE:${run.runId}`);
     res.json({ run, warehouse });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : 'ETL pipeline failed.';
@@ -373,7 +419,7 @@ app.post('/api/analytics/sync', requireAuth, requireRole('admin', 'officer'), as
   try {
     const syncResult = await runDatabaseSync();
     const syncOverview = await getSyncStatusOverview();
-    await logAudit(req.authUser!.userId, `RUN_DB_SYNC:${syncResult.mode}`);
+    void logAudit(req.authUser!.userId, `RUN_DB_SYNC:${syncResult.mode}`);
     res.json({ syncResult, syncOverview });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : 'Database synchronization failed.';
@@ -391,7 +437,7 @@ app.post('/api/analytics/export-sheets', requireAuth, requireRole('admin', 'offi
   const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
   try {
     const result = await exportWarehouseToGoogleSheets(googleToken, title);
-    await logAudit(req.authUser!.userId, `EXPORT_GOOGLE_SHEETS:${result.spreadsheetId}`);
+    void logAudit(req.authUser!.userId, `EXPORT_GOOGLE_SHEETS:${result.spreadsheetId}`);
     res.status(201).json(result);
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : 'Failed to export analytics to Google Sheets.';

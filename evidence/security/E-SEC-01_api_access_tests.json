@@ -1,0 +1,18 @@
+{
+  "test_date": "2026-12-08T21:00+08:00",
+  "environment": "Local API server (Express, http://localhost:3000 via Angular dev proxy :8100); primary DB Supabase PostgreSQL",
+  "method": "fetch() calls from the browser against the running API; denied-action attempts only",
+  "results": [
+    {"id":"SEC-a","attempt":"No token -> GET /api/library/state","expected":401,"actual":401,"body":"Unauthorized: Missing token","status":"PASS"},
+    {"id":"SEC-b","attempt":"Student token -> GET /api/library/state","expected":403,"actual":403,"body":"Forbidden: Insufficient permissions","status":"PASS"},
+    {"id":"SEC-c","attempt":"Officer token -> POST /api/students (admin only)","expected":403,"actual":403,"body":"Forbidden: Insufficient permissions","status":"PASS"},
+    {"id":"SEC-d","attempt":"Officer token -> DELETE /api/reservations/:id (admin only)","expected":403,"actual":403,"body":"Forbidden: Insufficient permissions","status":"PASS"},
+    {"id":"SEC-e","attempt":"Tampered token signature -> GET /api/library/state","expected":401,"actual":401,"body":"Unauthorized: Invalid token","status":"PASS"},
+    {"id":"SEC-f","attempt":"Login student identity = \"' OR '1'='1' --\"","expected":"401/404, no session","actual":404,"body":"That student number is not in the library records.","status":"PASS"},
+    {"id":"SEC-g","attempt":"Officer login with unknown ID","expected":401,"actual":401,"status":"PASS"},
+    {"id":"SEC-h","attempt":"Officer login using a student number (2026-0007)","expected":401,"actual":401,"status":"PASS"},
+    {"id":"SEC-i","attempt":"Anonymous POST /api/public/reserve","expected":401,"actual":201,"status":"FAIL","note":"Running server predated the sign-in-required change (server not restarted). Created one test booking (student 'X', section 'Y', 2099-01-05) to be deleted. Re-test after restart."},
+    {"id":"SEC-j","attempt":"Admin login with wrong password","expected":401,"actual":401,"body":"Invalid admin credentials.","status":"PASS"},
+    {"id":"SEC-k","attempt":"Student token -> GET /api/me (own record only)","expected":200,"actual":200,"status":"PASS"}
+  ]
+}

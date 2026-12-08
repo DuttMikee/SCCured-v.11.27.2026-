@@ -3,61 +3,98 @@
 <ion-content>
   <div class="page-wrap">
     <main class="page">
-      <span class="eyebrow">Library administration / Sample workspace</span>
-      <h1 class="page-title">Students</h1>
-      <p class="page-sub">Manage student details and scheduling.</p>
-
-      <section class="card">
-        <label class="field-label" for="search">Search students</label>
-        <div class="toolbar-row">
-          <ion-input
-            id="search"
-            class="plv-input"
-            fill="outline"
-            placeholder="Search by name or section"
-            [(ngModel)]="term"
-          ></ion-input>
+      <div class="page-head">
+        <div class="head-text">
+          <span class="eyebrow">Library administration</span>
+          <h1 class="page-title">Students</h1>
+          <p class="page-sub">Manage student details and track recorded duty hours.</p>
+        </div>
+        <div class="head-actions">
           <ion-button (click)="add()">
-            <ion-icon slot="start" name="add"></ion-icon>
+            <ion-icon slot="start" name="person-add-outline"></ion-icon>
             Add student
           </ion-button>
         </div>
+      </div>
 
-        <p class="count">
-          {{ filtered.length }} {{ filtered.length === 1 ? 'student' : 'students' }} ·
-          {{ term ? 'Filtered' : 'All sections' }}
-        </p>
+      <section class="card">
+        <div class="toolbar-row">
+          <div class="search-field">
+            <ion-icon name="search-outline" aria-hidden="true"></ion-icon>
+            <ion-input
+              id="search"
+              class="field"
+              aria-label="Search students"
+              placeholder="Search by name or section"
+              [clearInput]="true"
+              [(ngModel)]="term"
+              (ngModelChange)="shown = pageSize"
+              [debounce]="150"
+            ></ion-input>
+          </div>
+          <p class="count" aria-live="polite">
+            <b>{{ filtered.length }}</b> {{ filtered.length === 1 ? 'student' : 'students' }}{{ term ? ' found' : '' }}
+          </p>
+        </div>
 
         <div class="table-scroll">
           <table class="tbl">
             <thead>
               <tr>
-                <th>Name</th>
+                <th>Student</th>
                 <th>Section</th>
-                <th>Hours</th>
-                <th>Actions</th>
+                <th>Recorded hours</th>
+                <th class="actions"><span class="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let s of filtered; trackBy: trackById">
-                <td class="name">{{ s.name }}</td>
-                <td>{{ s.section }}</td>
-                <td>{{ data.hoursFor(s.id) }} h</td>
+              <tr *ngFor="let s of visible; trackBy: trackById">
+                <td>
+                  <div class="person">
+                    <span class="avatar" aria-hidden="true">{{ initials(s.name) }}</span>
+                    <strong>{{ s.name }}</strong>
+                  </div>
+                </td>
+                <td><span class="chip gray">{{ s.section }}</span></td>
+                <td>
+                  <div class="hours">
+                    <div class="progress" [class.done]="data.hoursFor(s.id) >= goal">
+                      <span [style.width.%]="pct(s.id)"></span>
+                    </div>
+                    <span><b>{{ data.hoursFor(s.id) }}</b> / {{ goal }} h</span>
+                  </div>
+                </td>
                 <td class="actions">
-                  <ion-button size="small" fill="outline" (click)="edit(s)">Edit</ion-button>
-                  <ion-button size="small" fill="outline" color="danger" (click)="remove(s)">Remove</ion-button>
+                  <button type="button" class="icon-btn" [attr.aria-label]="'Edit ' + s.name" title="Edit" (click)="edit(s)">
+                    <ion-icon name="create-outline"></ion-icon>
+                  </button>
+                  <button type="button" class="icon-btn danger" [attr.aria-label]="'Remove ' + s.name" title="Remove" (click)="remove(s)">
+                    <ion-icon name="trash-outline"></ion-icon>
+                  </button>
                 </td>
               </tr>
               <tr *ngIf="filtered.length === 0">
-                <td colspan="4" class="empty">No students match your search.</td>
+                <td colspan="4">
+                  <div class="empty-state">
+                    <ion-icon name="people-outline"></ion-icon>
+                    <strong>{{ term ? 'No students match your search' : 'No students yet' }}</strong>
+                    <span>{{ term ? 'Try a different name or section.' : 'Add a student or wait for public reservations.' }}</span>
+                  </div>
+                </td>
               </tr>
             </tbody>
           </table>
         </div>
+
+        <div class="more" *ngIf="filtered.length > visible.length">
+          <span class="muted">Showing {{ visible.length }} of {{ filtered.length }}</span>
+          <ion-button fill="outline" size="small" (click)="shown = shown + pageSize">
+            Show {{ filtered.length - visible.length < pageSize ? filtered.length - visible.length : pageSize }} more
+          </ion-button>
+        </div>
       </section>
     </main>
 
-    <div class="mini-footer">PLV Library • Student Library Duty Social Contract</div>
     <app-footer></app-footer>
   </div>
 </ion-content>

@@ -114,15 +114,31 @@ export class DataService {
   }
 
   status(r: DutyRecord) {
-    return r.out ? 'Done' : r.in ? 'On duty' : 'Absent';
+    return r.out ? 'Completed' : r.in ? 'On duty' : 'Not checked in';
+  }
+
+  /** Two-letter initials for avatar badges. */
+  initials(name: string) {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?';
   }
 
   async recordTime(id: string, kind: 'in' | 'out', photo: string): Promise<boolean> {
     return this.store.recordAttendance(id, kind, photo);
   }
 
-  /** Monday-first grid; nulls are leading blanks */
+  private cellsCache?: { key: string; cells: (Cell | null)[] };
+
+  /** Monday-first grid; nulls are leading blanks. Cached until the month, day or data changes. */
   monthCells(year: number, month: number): (Cell | null)[] {
+    const key = `${year}-${month}-${this.store.revision()}-${this.key(new Date())}`;
+    if (this.cellsCache?.key === key) return this.cellsCache.cells;
+    const cells = this.buildMonthCells(year, month);
+    this.cellsCache = { key, cells };
+    return cells;
+  }
+
+  private buildMonthCells(year: number, month: number): (Cell | null)[] {
     const first = new Date(year, month, 1);
     const days = new Date(year, month + 1, 0).getDate();
     const today = new Date();

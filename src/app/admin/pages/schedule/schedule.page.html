@@ -1,31 +1,33 @@
-<app-header title="Student's Schedule"></app-header>
+<app-header title="Schedule"></app-header>
 
 <ion-content>
   <div class="page-wrap">
     <main class="page">
-      <span class="eyebrow">Library administration</span>
-      <h1 class="page-title">Schedule</h1>
-      <p class="page-sub">Review daily reservations and add students to available duty slots.</p>
+      <div class="page-head">
+        <div class="head-text">
+          <span class="eyebrow">Library administration</span>
+          <h1 class="page-title">Duty schedule</h1>
+          <p class="page-sub">Review daily reservations and add students to open duty slots.</p>
+        </div>
+      </div>
 
-      <div class="layout">
+      <div class="split">
         <!-- calendar -->
         <section class="card">
-          <h2>Duty calendar</h2>
-
           <div class="month-row">
             <h3>{{ month | date: 'MMMM yyyy' }}</h3>
-            <div>
-              <ion-button fill="clear" size="small" aria-label="Previous month" (click)="changeMonth(-1)">
-                <ion-icon slot="icon-only" name="chevron-back"></ion-icon>
-              </ion-button>
-              <ion-button fill="clear" size="small" aria-label="Next month" (click)="changeMonth(1)">
-                <ion-icon slot="icon-only" name="chevron-forward"></ion-icon>
-              </ion-button>
+            <div class="nav">
+              <button type="button" class="icon-btn" aria-label="Previous month" (click)="changeMonth(-1)">
+                <ion-icon name="chevron-back"></ion-icon>
+              </button>
+              <button type="button" class="icon-btn" aria-label="Next month" (click)="changeMonth(1)">
+                <ion-icon name="chevron-forward"></ion-icon>
+              </button>
             </div>
           </div>
 
-          <div class="grid">
-            <div class="dow" *ngFor="let d of weekdays">{{ d }}</div>
+          <div class="cal" role="grid" aria-label="Duty calendar">
+            <div class="dow" *ngFor="let d of weekdays" aria-hidden="true">{{ d }}</div>
             <div *ngFor="let b of blanks"></div>
             <button
               type="button"
@@ -34,66 +36,80 @@
               [class.off]="c.off"
               [class.sel]="c.key === selectedKey"
               [class.past]="c.past && !c.off"
+              [class.few]="!c.off && !c.past && seats - c.booked === 1"
+              [class.full]="!c.off && !c.past && c.booked >= seats"
               [disabled]="c.off || c.past"
+              [attr.aria-pressed]="c.key === selectedKey"
+              [attr.aria-label]="(c.date | date: 'EEEE d MMMM') + ', ' + (c.off ? 'weekend' : c.booked + ' of ' + seats + ' booked')"
               (click)="select(c)"
             >
               <span class="num">{{ c.day }}</span>
-              <span class="sub">{{ c.off ? 'Off' : c.booked ? c.booked + '/' + seats : '—' }}</span>
+              <span class="sub">{{ c.off ? 'Off' : c.booked + '/' + seats }}</span>
             </button>
           </div>
 
-          <p class="muted legend">Booked / total seats · Weekends off · Past dates are unavailable.</p>
+          <div class="legend">
+            <span><i></i>Open</span>
+            <span><i class="few"></i>1 seat left</span>
+            <span><i class="full"></i>Full</span>
+            <span><i class="off"></i>Weekend / past</span>
+            <span><i class="sel"></i>Selected</span>
+          </div>
         </section>
 
         <!-- selected day -->
-        <aside class="card side">
-          <h2>{{ selectedDate | date: 'EEEE, d MMMM' }}</h2>
-          <span class="chip-soft">{{ bookedCount }} / {{ seats }} seats booked</span>
-
-          <span class="field-label top">Duty slot</span>
-          <ion-select class="plv-input" interface="popover" [value]="slot" [disabled]="true" aria-label="Duty slot">
-            <ion-select-option [value]="slot">{{ slot }}</ion-select-option>
-          </ion-select>
-
-          <div class="seat-head">
-            <span class="field-label">Booked seats</span>
-            <span class="muted">{{ bookedCount }} / {{ seats }}</span>
+        <aside class="card side sticky">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">Selected day</span>
+              <h2>{{ selectedDate | date: 'EEEE, d MMMM' }}</h2>
+              <p class="muted">{{ slot }}</p>
+            </div>
+            <span class="chip" [class.danger]="free === 0" [class.ok]="free > 0">{{ free === 0 ? 'Full' : free + ' open' }}</span>
           </div>
-          <ion-progress-bar [value]="bookedCount / seats"></ion-progress-bar>
-          <p class="muted avail">{{ free }} {{ free === 1 ? 'seat' : 'seats' }} available · 8-hour slot</p>
+
+          <div class="meta-row"><span>Booked seats</span><b>{{ bookedCount }} / {{ seats }}</b></div>
+          <div class="progress" [class.full]="free === 0" role="progressbar"
+               [attr.aria-valuenow]="bookedCount" aria-valuemin="0" [attr.aria-valuemax]="seats" aria-label="Booked seats">
+            <span [style.width.%]="(bookedCount / seats) * 100"></span>
+          </div>
 
           <ul class="booked">
             <li *ngFor="let b of booked">
-              <div>
-                <strong>{{ b.student.name }}</strong>
-                <span class="muted">{{ b.student.section }} · Reserved</span>
+              <div class="person">
+                <span class="avatar" aria-hidden="true">{{ initials(b.student.name) }}</span>
+                <div>
+                  <strong>{{ b.student.name }}</strong>
+                  <small>{{ b.student.section }}</small>
+                </div>
               </div>
-              <ion-button fill="clear" size="small" color="danger" aria-label="Remove booking" (click)="removeBooking(b.duty.id)">
-                <ion-icon slot="icon-only" name="close"></ion-icon>
-              </ion-button>
+              <button type="button" class="icon-btn danger" [attr.aria-label]="'Remove ' + b.student.name + ' from this day'" title="Remove booking" (click)="removeBooking(b.duty.id)">
+                <ion-icon name="close"></ion-icon>
+              </button>
             </li>
-            <li *ngIf="booked.length === 0" class="muted empty">No students booked for this day.</li>
+            <li *ngIf="booked.length === 0" class="empty-state">
+              <ion-icon name="calendar-clear-outline"></ion-icon>
+              <span>No students booked for this day.</span>
+            </li>
           </ul>
 
-          <span class="field-label top">Add student to this slot</span>
-          <ion-select
-            class="plv-input"
-            interface="popover"
-            placeholder="Select student"
-            [(ngModel)]="pickedStudentId"
-            [disabled]="free === 0"
-            aria-label="Select student"
-          >
-            <ion-select-option *ngFor="let s of available" [value]="s.id">
-              {{ s.name }} · {{ s.section }}
-            </ion-select-option>
-          </ion-select>
+          <div class="add-box">
+            <label class="field-label" for="add-student">Add a student</label>
+            <app-student-search
+              inputId="add-student"
+              ariaLabel="Search for a student to add"
+              placeholder="Search by name or section"
+              disabledPlaceholder="This day is full"
+              [students]="available"
+              [disabled]="free === 0"
+              [(value)]="pickedStudentId"
+            ></app-student-search>
 
-          <ion-button expand="block" class="add" [disabled]="isAdding || pickedStudentId === null || free === 0" (click)="addStudent()">
-            <ion-icon slot="start" name="add"></ion-icon>
-            Add student
-          </ion-button>
-          <p class="muted full" *ngIf="free === 0">This slot is full.</p>
+            <ion-button expand="block" [disabled]="isAdding || pickedStudentId === null || free === 0" (click)="addStudent()">
+              <ion-icon slot="start" name="add"></ion-icon>
+              Add to {{ selectedDate | date: 'd MMM' }}
+            </ion-button>
+          </div>
         </aside>
       </div>
     </main>

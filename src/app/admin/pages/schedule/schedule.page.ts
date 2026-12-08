@@ -26,7 +26,7 @@ interface DayCell {
 export class SchedulePage implements OnInit {
   readonly seats = SEATS_PER_SLOT;
   readonly slot = SLOT_LABEL;
-  readonly weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  readonly weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
   month!: Date; // first day of the visible month
   selectedKey = '';
@@ -111,8 +111,16 @@ export class SchedulePage implements OnInit {
     return this.seats - this.bookedCount;
   }
 
+  private availableCache?: { key: string; students: Student[]; list: Student[] };
+
+  /** Students not yet booked on the selected day (cached until the day or data changes). */
   get available(): Student[] {
-    return this.data.students.filter((s) => !this.data.isBooked(this.selectedKey, s.id));
+    const key = this.selectedKey + '|' + this.data.revision();
+    const c = this.availableCache;
+    if (c && c.key === key && c.students === this.data.students) return c.list;
+    const list = this.data.students.filter((s) => !this.data.isBooked(this.selectedKey, s.id));
+    this.availableCache = { key, students: this.data.students, list };
+    return list;
   }
 
   async addStudent() {
@@ -131,6 +139,15 @@ export class SchedulePage implements OnInit {
   async removeBooking(dutyId: string) {
     await this.data.removeBooking(dutyId);
     this.build();
+  }
+
+  trackByStudent(_: number, s: { id: string }) {
+    return s.id;
+  }
+
+  initials(name: string): string {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?';
   }
 
   trackByKey(_: number, c: DayCell) {

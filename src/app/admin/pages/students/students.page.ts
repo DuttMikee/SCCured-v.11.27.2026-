@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
-import { AlertController } from '@ionic/angular';
-import { LibraryDataService, Student } from '../../services/library-data.service';
+import { AlertController } from '@ionic/angular/lazy';
+import { GOAL_HOURS, LibraryDataService, Student } from '../../services/library-data.service';
 
 @Component({
   selector: 'app-students',
@@ -9,7 +9,11 @@ import { LibraryDataService, Student } from '../../services/library-data.service
   standalone: false,
 })
 export class StudentsPage {
+  readonly goal = GOAL_HOURS;
   term = '';
+  /** Rows drawn at once; long lists render in pages so the page opens instantly. */
+  readonly pageSize = 25;
+  shown = this.pageSize;
   isDialogOpen = false;
 
   constructor(public data: LibraryDataService, private alerts: AlertController) {}
@@ -20,6 +24,19 @@ export class StudentsPage {
     return this.data.students.filter(
       (s) => s.name.toLowerCase().includes(t) || s.section.toLowerCase().includes(t)
     );
+  }
+
+  get visible(): Student[] {
+    return this.filtered.slice(0, this.shown);
+  }
+
+  pct(id: string): number {
+    return Math.min(100, Math.round((this.data.hoursFor(id) / this.goal) * 100));
+  }
+
+  initials(name: string): string {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?';
   }
 
   trackById(_: number, s: Student) {

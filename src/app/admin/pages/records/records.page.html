@@ -1,50 +1,67 @@
-<app-header title="Records"></app-header>
+<app-header title="Service records"></app-header>
 
 <ion-content>
   <div class="page-wrap">
     <main class="page">
-      <span class="eyebrow">Library administration / Sample workspace</span>
-      <h1 class="page-title">Service records</h1>
-      <p class="page-sub">Review completed duty hours, supporting photos and printable service records.</p>
+      <div class="page-head">
+        <div class="head-text">
+          <span class="eyebrow">Library administration</span>
+          <h1 class="page-title">Service records</h1>
+          <p class="page-sub">Review completed duty hours and photos, and print a student's service record.</p>
+        </div>
+      </div>
 
       <!-- picker -->
       <section class="card picker">
         <div class="picker-select">
-          <span class="field-label">Selected student</span>
-          <ion-select
-            class="plv-input"
-            interface="popover"
-            [(ngModel)]="selectedId"
-            aria-label="Selected student"
-          >
-            <ion-select-option *ngFor="let s of data.students" [value]="s.id">
-              {{ s.name }} · {{ s.section }}
-            </ion-select-option>
-          </ion-select>
+          <label class="field-label" for="record-student">Student</label>
+          <app-student-search
+            inputId="record-student"
+            ariaLabel="Search for a student"
+            placeholder="Search by name or section"
+            [students]="data.students"
+            [(value)]="selectedId"
+          ></app-student-search>
         </div>
-        <ion-button fill="outline" class="print" [disabled]="!student || isPrinting" (click)="printCertificate()">
+        <ion-button [disabled]="!student || isPrinting" (click)="printCertificate()">
           <ion-icon slot="start" name="print-outline"></ion-icon>
-          {{ isPrinting ? 'Generating PDF...' : 'Print certificate / PDF' }}
+          {{ isPrinting ? 'Generating PDF…' : 'Download service record (PDF)' }}
         </ion-button>
       </section>
+
+      <div class="card empty-state" *ngIf="!student">
+        <ion-icon name="people-outline"></ion-icon>
+        <strong>No students yet</strong>
+        <span>Add students on the Students page to see their service records.</span>
+      </div>
 
       <ng-container *ngIf="student">
         <div class="two-col">
           <div class="left">
-            <section class="card">
-              <h2>{{ student.name }}</h2>
-              <p class="muted sec">{{ student.section }}</p>
-              <div class="big">{{ hours }} hours</div>
-              <p class="muted">
-                Completed across {{ completed.length }} recorded duty {{ completed.length === 1 ? 'session' : 'sessions' }}.
-              </p>
-
-              <div class="goal-head">
-                <span class="field-label">Social contract hours goal</span>
-                <span class="muted">{{ hours }} / {{ goal }}</span>
+            <section class="card summary-card">
+              <div class="person">
+                <span class="avatar lg" aria-hidden="true">{{ initials(student.name) }}</span>
+                <div>
+                  <h2>{{ student.name }}</h2>
+                  <small>{{ student.section }}</small>
+                </div>
               </div>
-              <ion-progress-bar [value]="hours / goal"></ion-progress-bar>
-              <span class="chip-soft pct">{{ percent }}% complete · {{ remaining }} hours remaining</span>
+
+              <div>
+                <div class="big-hours">{{ hours }}<span> / {{ goal }} hours</span></div>
+                <p class="muted">
+                  From {{ completed.length }} completed duty {{ completed.length === 1 ? 'session' : 'sessions' }}
+                </p>
+              </div>
+
+              <div class="progress" [class.done]="percent >= 100" role="progressbar"
+                   [attr.aria-valuenow]="percent" aria-valuemin="0" aria-valuemax="100" aria-label="Hours goal progress">
+                <span [style.width.%]="percent"></span>
+              </div>
+              <div class="meta-row">
+                <span class="chip" [class.ok]="percent >= 100">{{ percent }}% complete</span>
+                <span>{{ remaining }} hours remaining</span>
+              </div>
             </section>
 
             <div class="info-box">
@@ -54,51 +71,66 @@
           </div>
 
           <section class="card log">
-            <h2>Completed duty log</h2>
-            <p class="muted">Completed sessions</p>
+            <div class="card-head">
+              <div>
+                <h2>Completed duty log</h2>
+                <p class="muted">Only checked-out sessions count toward recorded hours.</p>
+              </div>
+            </div>
 
             <ul>
               <li *ngFor="let d of completed; trackBy: trackById">
-                <div>
-                  <strong>{{ d.date | date: 'd MMM yyyy' }}</strong>
-                  <span class="muted">{{ range }}</span>
+                <span class="cal-ico" aria-hidden="true"><ion-icon name="calendar-outline"></ion-icon></span>
+                <div class="what">
+                  <strong>{{ d.date | date: 'EEEE, d MMM yyyy' }}</strong>
+                  <span class="muted">{{ range }} · Library duty</span>
                 </div>
-                <span class="badge">{{ d.hours }} h</span>
-                <span class="status">Recorded • Library duty</span>
+                <span class="chip ok">{{ d.hours }} h</span>
               </li>
-              <li *ngIf="completed.length === 0" class="muted empty">No completed sessions yet.</li>
+              <li *ngIf="completed.length === 0" class="empty-state">
+                <ion-icon name="time-outline"></ion-icon>
+                <strong>No completed sessions yet</strong>
+                <span>Sessions appear here after an officer records time out.</span>
+              </li>
             </ul>
-
-            <p class="muted foot">Only completed sessions contribute to recorded hours. The PDF uses the selected student's service log.</p>
           </section>
         </div>
 
         <!-- gallery -->
         <section class="card gallery">
-          <h2>Duty photo gallery</h2>
-          <p class="muted">Documentation representing photos of the student doing library duty.</p>
+          <div class="card-head">
+            <div>
+              <h2>Duty photos</h2>
+              <p class="muted">Photos of the student doing library duty.</p>
+            </div>
+            <input #file type="file" accept="image/*" hidden (change)="onFile($event)" />
+            <ion-button fill="outline" (click)="file.click()" [disabled]="completed.length === 0 || isUploading">
+              <ion-icon slot="start" name="cloud-upload-outline"></ion-icon>
+              {{ isUploading ? 'Uploading…' : 'Upload photo' }}
+            </ion-button>
+          </div>
 
-          <div class="photos">
+          <div class="photos" *ngIf="gallery.length; else noPhotos">
             <figure *ngFor="let d of gallery; trackBy: trackById">
               <div class="ph" [class.has]="d.photo">
-                <img *ngIf="d.photo" [src]="d.photo" alt="Duty photo" />
+                <img *ngIf="d.photo" [src]="d.photo" [alt]="'Duty photo, ' + (d.date | date: 'd MMM yyyy')" />
                 <ng-container *ngIf="!d.photo">
-                  <ion-icon name="camera-outline"></ion-icon>
-                  <span>Duty photo placeholder · No real image</span>
+                  <ion-icon name="image-outline" aria-hidden="true"></ion-icon>
+                  <span>No photo yet</span>
                 </ng-container>
               </div>
               <figcaption>
                 <strong>{{ d.date | date: 'd MMM yyyy' }}</strong>
-                <span class="muted">08:00 session · Library duty</span>
+                <span class="muted">Library duty</span>
               </figcaption>
             </figure>
           </div>
-
-          <input #file type="file" accept="image/*" hidden (change)="onFile($event)" />
-          <ion-button fill="outline" size="small" (click)="file.click()" [disabled]="completed.length === 0 || isUploading">
-            <ion-icon slot="start" name="cloud-upload-outline"></ion-icon>
-            {{ isUploading ? 'Uploading...' : 'Upload duty photo' }}
-          </ion-button>
+          <ng-template #noPhotos>
+            <div class="empty-state">
+              <ion-icon name="images-outline"></ion-icon>
+              <span>Photos can be added once the student has a completed session.</span>
+            </div>
+          </ng-template>
         </section>
       </ng-container>
     </main>

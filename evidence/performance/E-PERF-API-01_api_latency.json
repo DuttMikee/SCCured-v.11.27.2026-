@@ -1,0 +1,9 @@
+{
+  "captured": "2026-12-08T20:59+08:00",
+  "note": "Single-run end-to-end API latency from the browser (not SQL execution time). Not a substitute for EXPLAIN ANALYZE baselines (Q-01..Q-03 pending).",
+  "results": [
+    {"endpoint":"GET /api/analytics/overview","ms":402},
+    {"endpoint":"GET /api/library/state","ms":1386,"payload_kb":2431,"rows":{"students":20107,"duties":106}},
+    {"endpoint":"GET /api/public/summary","ms_runs":[1079,90,189]}
+  ]
+}

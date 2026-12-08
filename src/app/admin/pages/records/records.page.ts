@@ -1,5 +1,5 @@
 import { Component, effect } from '@angular/core';
-import { AlertController } from '@ionic/angular';
+import { AlertController } from '@ionic/angular/lazy';
 import {
   Duty,
   GOAL_HOURS,
@@ -54,6 +54,15 @@ export class RecordsPage {
 
   get gallery(): Duty[] {
     return this.completed.slice(0, 6);
+  }
+
+  trackByStudent(_: number, s: { id: string }) {
+    return s.id;
+  }
+
+  initials(name: string): string {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?';
   }
 
   trackById(_: number, d: Duty) {

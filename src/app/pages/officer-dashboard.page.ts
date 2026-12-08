@@ -4,118 +4,136 @@ import { DataService } from '../data.service';
 @Component({
   selector: 'app-officer-dashboard',
   standalone: false,
-  template: ` <app-header title="Dashboard · Officer in Charge"></app-header>
-    <ion-content
-      ><section class="page officer-page">
-        <p class="eyebrow">LIBRARY ADMINISTRATION</p>
-        <h1>Dashboard</h1>
-        <p class="muted">
-          {{ today | date: 'EEEE, d MMMM y' }} · Today's library duty at a
-          glance.
-        </p>
-        <p class="demo-label">
-          Demo records · Changes are shared across roles and saved in this browser when storage is available.
-        </p>
-        <div class="officer-stats">
-          <div class="card">
-            <span class="muted">Scheduled today</span
-            ><strong class="metric">{{ scheduled }}</strong
-            ><small class="muted">{{ onDuty }} / {{ scheduled }} on duty</small>
+  styles: [`
+    .next { display: flex; align-items: center; gap: 14px; }
+    .next b { color: var(--plv-navy-text); }
+    .date-badge { width: 56px; flex: none; border-radius: 12px; overflow: hidden; text-align: center; border: 1px solid var(--plv-border); }
+    .date-badge span { display: block; background: var(--plv-blue); color: #fff; font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 3px 0; }
+    .date-badge b { display: block; font-size: 22px; padding: 4px 0; }
+  `],
+  template: `
+  <app-header title="Officer dashboard"></app-header>
+  <ion-content>
+    <div class="page-wrap">
+      <section class="page">
+        <div class="page-head">
+          <div class="head-text">
+            <p class="eyebrow">Officer in Charge · {{ today | date: 'EEEE, d MMMM y' }}</p>
+            <h1 class="page-title">Today's library duty</h1>
+            <p class="demo-label"><ion-icon name="sync-outline"></ion-icon>Live from the library database · updates every 30 seconds.</p>
           </div>
-          <div class="card">
-            <span class="muted">Checked in</span
-            ><strong class="metric">{{ checkedIn }}</strong
-            ><small class="muted">{{ onDuty }} currently on duty</small>
-          </div>
-          <div class="card">
-            <span class="muted">Available slots</span
-            ><strong class="metric">{{ available }}</strong
-            ><small class="muted"
-              >{{ scheduled }} of {{ ds.seats }} booked</small
-            >
+          <div class="head-actions">
+            <ion-button routerLink="/officer/attendance"><ion-icon slot="start" name="camera-outline"></ion-icon>Record attendance</ion-button>
           </div>
         </div>
+
+        <div class="officer-stats">
+          <div class="card stat">
+            <span class="stat-icon"><ion-icon name="people-outline"></ion-icon></span>
+            <div class="stat-body">
+              <span class="stat-label">Scheduled today</span>
+              <strong class="stat-value">{{ scheduled }}</strong>
+              <span class="stat-hint">of {{ ds.seats }} seats booked</span>
+            </div>
+          </div>
+          <div class="card stat">
+            <span class="stat-icon green"><ion-icon name="log-in-outline"></ion-icon></span>
+            <div class="stat-body">
+              <span class="stat-label">Checked in</span>
+              <strong class="stat-value">{{ checkedIn }}</strong>
+              <span class="stat-hint">{{ onDuty }} on duty now · {{ checkedIn - onDuty }} completed</span>
+            </div>
+          </div>
+          <div class="card stat">
+            <span class="stat-icon amber"><ion-icon name="time-outline"></ion-icon></span>
+            <div class="stat-body">
+              <span class="stat-label">Not yet checked in</span>
+              <strong class="stat-value">{{ scheduled - checkedIn }}</strong>
+              <span class="stat-hint">{{ available }} seat{{ available === 1 ? '' : 's' }} still open</span>
+            </div>
+          </div>
+        </div>
+
         <div class="officer-grid">
           <div class="card">
-            <h2>Today's attendance</h2>
+            <div class="card-head">
+              <div>
+                <h2>Today's attendance</h2>
+                <p class="muted">{{ ds.slotLabel }}</p>
+              </div>
+              <a class="back-link" routerLink="/officer/attendance">Manage <ion-icon name="arrow-forward"></ion-icon></a>
+            </div>
             <div class="table-scroll">
               <table class="duty-table">
                 <thead>
-                  <tr>
-                    <th>Student / Section</th>
-                    <th>Time in</th>
-                    <th>Time out</th>
-                    <th>Status</th>
-                  </tr>
+                  <tr><th>Student</th><th>Time in</th><th>Time out</th><th>Status</th></tr>
                 </thead>
                 <tbody>
                   @for (r of ds.recordsOn(today); track r.id) {
                     <tr>
                       <td>
-                        <b>{{ r.name }}</b
-                        ><small class="student-section">{{ r.section }}</small>
+                        <div class="person">
+                          <span class="avatar" aria-hidden="true">{{ ds.initials(r.name) }}</span>
+                          <div><b>{{ r.name }}</b><small>{{ r.section }}</small></div>
+                        </div>
                       </td>
                       <td>{{ r.in ?? '—' }}</td>
                       <td>{{ r.out ?? '—' }}</td>
                       <td>
-                        <span class="chip" [class.gray]="!r.in">{{
-                          ds.status(r)
-                        }}</span>
+                        <span class="chip" [class.ok]="!!r.out" [class.gray]="!r.in"><span class="dot"></span>{{ ds.status(r) }}</span>
                       </td>
                     </tr>
                   } @empty {
-                    <tr>
-                      <td colspan="4">No students scheduled today.</td>
-                    </tr>
+                    <tr><td colspan="4">
+                      <div class="empty-state">
+                        <ion-icon name="calendar-clear-outline"></ion-icon>
+                        <strong>No students scheduled today</strong>
+                        <span>Reservations made on the student site will appear here.</span>
+                      </div>
+                    </td></tr>
                   }
                 </tbody>
               </table>
             </div>
-            <ion-button class="fit-button" routerLink="/attendance"
-              >Manage attendance</ion-button
-            >
           </div>
-          <div class="card capacity">
-            <h2>
-              Slot capacity
-              <span class="chip" [class.gray]="available > 0">{{
-                available === 0 ? 'Full' : 'Available'
-              }}</span>
-            </h2>
-            <small class="muted"
-              >{{ today | date: 'd MMMM y' }} · Booked / seats</small
-            >
-            <div class="capacity-label">
-              <b>{{ ds.slotLabel }}</b
-              ><span>{{ scheduled }} / {{ ds.seats }}</span>
+
+          <div class="stack">
+            <div class="card">
+              <div class="card-head">
+                <h2>Slot capacity</h2>
+                <span class="chip" [class.danger]="available === 0" [class.ok]="available > 0">{{ available === 0 ? 'Full' : available + ' open' }}</span>
+              </div>
+              <div class="meta-row"><span>{{ ds.slotLabel }}</span><b>{{ scheduled }} / {{ ds.seats }}</b></div>
+              <div class="progress" [class.full]="available === 0" role="progressbar"
+                   [attr.aria-valuenow]="scheduled" aria-valuemin="0" [attr.aria-valuemax]="ds.seats" aria-label="Booked seats">
+                <span [style.width.%]="(scheduled / ds.seats) * 100"></span>
+              </div>
             </div>
-            <progress
-              [value]="scheduled"
-              [max]="ds.seats"
-              aria-label="Booked seats"
-            ></progress>
-          </div>
-          <div class="card">
-            <h2>Next on the schedule</h2>
-            @if (next; as duty) {
-              <p class="muted">
-                {{ duty.date | date: 'EEEE, d MMMM y' }} · {{ ds.slotLabel }}
-              </p>
-              <p class="muted">{{ countOn(duty.date) }} reservations</p>
-            } @else {
-              <p class="muted">No upcoming reservations.</p>
-            }
-            <ion-button
-              class="fit-button"
-              fill="outline"
-              routerLink="/officer/schedule"
-              >View schedule</ion-button
-            >
+
+            <div class="card">
+              <h2>Next on the schedule</h2>
+              @if (next; as duty) {
+                <div class="next">
+                  <div class="date-badge">
+                    <span>{{ duty.date | date: 'MMM' }}</span>
+                    <b>{{ duty.date | date: 'd' }}</b>
+                  </div>
+                  <div>
+                    <b>{{ duty.date | date: 'EEEE' }}</b>
+                    <p class="muted">{{ countOn(duty.date) }} reservation{{ countOn(duty.date) === 1 ? '' : 's' }} · {{ ds.slotLabel }}</p>
+                  </div>
+                </div>
+              } @else {
+                <p class="muted">No upcoming reservations.</p>
+              }
+              <ion-button fill="outline" expand="block" routerLink="/officer/schedule">View duty schedule</ion-button>
+            </div>
           </div>
         </div>
       </section>
-      <app-footer></app-footer
-    ></ion-content>`,
+      <app-footer></app-footer>
+    </div>
+  </ion-content>`,
 })
 export class OfficerDashboardPage {
   ds = inject(DataService);

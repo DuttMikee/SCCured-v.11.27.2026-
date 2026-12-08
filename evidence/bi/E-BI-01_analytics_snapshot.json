@@ -1,0 +1,16 @@
+{
+  "captured": "2026-12-08T20:59+08:00",
+  "source": "GET /api/analytics/overview and GET /api/library/state (officer_01 session)",
+  "warehouse_totals": {"totalFacts": 100, "completedFacts": 97, "totalHours": 873, "totalProofs": 100},
+  "latest_etl_run": {"completedAt": "2026-11-26T18:03:00Z", "recordsExtracted": 400, "recordsLoaded": 300, "status": "completed"},
+  "sections_in_dim_students": 14,
+  "top_sections": [
+    {"section":"BSIT 3-9","students":9,"completedSessions":12,"totalHours":108},
+    {"section":"BSIT 2-9","students":8,"completedSessions":8,"totalHours":72},
+    {"section":"BSIT 2-1","students":13,"completedSessions":7,"totalHours":63},
+    {"section":"BSIT 4-9","students":7,"completedSessions":7,"totalHours":63},
+    {"section":"BSIT 2-2","students":7,"completedSessions":7,"totalHours":63}
+  ],
+  "operational_counts": {"students": 20107, "active_reservations": 106, "completed_duties": 97, "distinct_duty_dates": 104, "date_range": ["2026-07-10","2026-12-22"]},
+  "replication_topology": {"activeRoute":"primary_postgres","primary":"Supabase PostgreSQL (pg) connected","secondary":"MySQL (mysql2) configured and connected","totalSyncEvents":139}
+}

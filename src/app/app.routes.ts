@@ -1,11 +1,16 @@
 import { Routes } from '@angular/router';
-import { adminGuard, officerGuard, officerOrAdminGuard } from './auth.service';
+import { adminGuard, officerGuard, officerOrAdminGuard, studentGuard } from './auth.service';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'home' },
   { path: 'home', loadChildren: () => import('./pages/home.module').then((m) => m.HomePageModule) },
   { path: 'capstones', loadChildren: () => import('./pages/catalog.module').then((m) => m.CatalogPageModule) },
-  { path: 'reserve', loadChildren: () => import('./pages/reserve.module').then((m) => m.ReservePageModule) },
+  { path: 'reserve', canActivate: [studentGuard], loadChildren: () => import('./pages/reserve.module').then((m) => m.ReservePageModule) },
+  {
+    path: 'my-duties',
+    canActivate: [studentGuard],
+    loadChildren: () => import('./pages/my-duties.module').then((m) => m.MyDutiesPageModule),
+  },
   { path: 'login', loadChildren: () => import('./pages/login.module').then((m) => m.LoginPageModule) },
   {
     path: 'officer',

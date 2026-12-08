@@ -4,21 +4,41 @@ One Ionic application for students, administrators, and officers in charge. The 
 
 ## Run
 
-Open a terminal in this directory and run:
+1. Copy `.env.example` to `.env` and fill in your database settings (`SUPABASE_DB_*`, or `SQL_*` for a local PostgreSQL). Sign-in, reservations and records are stored in this database.
+2. Install, create the database tables (first time only), and start everything:
 
 ```powershell
 npm ci
-npm start
+npm run db:init
+npm run dev:live
 ```
 
-Open http://localhost:4200. Dependencies are already present in this delivered working copy, so `npm start` can be used directly here.
+   `npm run db:init` creates the database if needed and runs `supabase/init_sccured_supabase.sql` (tables plus sample data). It is safe to run again.
+
+3. Open **http://localhost:4200**.
+
+### Optional: MySQL secondary backup
+
+PostgreSQL is the main database. MySQL holds a backup copy, refreshed by **Sync backup** on the Analytics page.
+
+1. In `.env`, set `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD` and `MYSQL_DATABASE` (default `sccured_backup`).
+2. Run `npm run db:init:mysql` once to create the backup database and tables.
+3. Restart the API server.
+
+`npm run dev:live` starts two processes together: the API server (`server.ts`, port 3000) and the Angular dev server (port 4200, with live reload). The dev server forwards every `/api` request to the API server through `proxy.conf.json`.
+
+Do not open the app with `ng serve` alone or with a static file server such as Live Server. Without the API server, sign-in fails with "The SCcured server isn't running".
+
+Other commands:
 
 ```powershell
+npm run dev        # build once, then serve the built app from server.ts at http://localhost:3000
+npm start          # serve the existing www build from server.ts at http://localhost:3000
 npm run build
 npm test -- --watch=false
 ```
 
-The production web application is generated in `www`. For an Android build, run `npm run build`, `npx cap sync android`, then `npx cap open android` with Android Studio installed. Native APK compilation has not been verified.
+For an Android build, run `npm run build`, `npx cap sync android`, then `npx cap open android` with Android Studio installed.
 
 ## Roles
 

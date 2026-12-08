@@ -6,6 +6,10 @@
   "scripts": {
     "ng": "ng",
     "start": "tsx server.ts",
+    "api": "tsx server.ts",
+    "dev:live": "node scripts/dev-live.mjs",
+    "db:init": "node scripts/db-init.mjs",
+    "db:init:mysql": "node scripts/mysql-init.mjs",
     "dev": "ng build --configuration development && tsx server.ts",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",

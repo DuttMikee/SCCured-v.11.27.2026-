@@ -10,6 +10,21 @@ import { auth, googleAuthProvider } from './firebase';
 
 export type Role = 'student' | 'officer' | 'admin';
 
+export interface StudentProfile {
+  id: string;
+  studentNumber: string;
+  name: string;
+  section: string;
+}
+
+export interface StudentDuty {
+  id: string;
+  date: string;
+  in: string | null;
+  out: string | null;
+  hours: number;
+}
+
 export interface SessionState {
   id: string;
   role: Role;
@@ -19,6 +34,10 @@ export interface SessionState {
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   readonly session = signal<SessionState | null>(null);
+  /** The signed-in student's own record (null for staff or when not found). */
+  readonly profile = signal<StudentProfile | null>(null);
+  readonly myDuties = signal<StudentDuty[]>([]);
+  readonly isStudent = () => this.session()?.role === 'student';
   private readonly tokenSignal = signal<string | null>(null);
   private readonly googleAccessTokenSignal = signal<string | null>(null);
 
@@ -57,11 +76,15 @@ export class AuthService {
 
   private async readErrorMessage(res: Response, fallback: string): Promise<string> {
     if (res.status === 404) {
-      return 'Authentication API not found. Start the full app locally with "npm run dev" or "npm start".';
+      return 'The SCcured server isn\'t running. In the project folder run "npm run dev:live", then open http://localhost:4200.';
     }
     const data = await res.json().catch(() => null);
     if (data && typeof data === 'object' && typeof (data as { error?: unknown }).error === 'string') {
       return (data as { error: string }).error;
+    }
+    // No JSON error body: the dev server answered for an API server that is not running or crashed.
+    if (res.status >= 500 || data === null) {
+      return 'The SCcured API server is not responding. Start it with "npm run api" (or use "npm run dev:live") and check that terminal for errors.';
     }
     return fallback;
   }
@@ -89,7 +112,7 @@ export class AuthService {
       this.session.set({ id: data.user.username, role: data.user.role, userId: data.user.userId });
       return { ok: true };
     } catch {
-      return { ok: false, error: 'Unable to reach the authentication server.' };
+      return { ok: false, error: 'Can\'t reach the SCcured server. Make sure "npm run dev:live" is running, then try again.' };
     }
   }
 
@@ -110,9 +133,24 @@ export class AuthService {
       const data = await res.json();
       this.tokenSignal.set(data.token);
       this.session.set({ id: data.user.username, role: data.user.role, userId: data.user.userId });
+      if (data.user.role === 'student') await this.loadMyRecords();
       return { ok: true };
     } catch {
-      return { ok: false, error: 'Unable to reach the authentication server.' };
+      return { ok: false, error: 'Can\'t reach the SCcured server. Make sure "npm run dev:live" is running, then try again.' };
+    }
+  }
+
+  /** Loads the signed-in student's own record and duty history. */
+  async loadMyRecords(): Promise<void> {
+    if (!this.isStudent() || !this.tokenSignal()) return;
+    try {
+      const res = await fetch('/api/me', { headers: this.authHeaders() });
+      if (!res.ok) return;
+      const data = (await res.json()) as { student: StudentProfile | null; duties: StudentDuty[] };
+      this.profile.set(data.student);
+      this.myDuties.set(data.duties ?? []);
+    } catch {
+      // Keep the session; the pages show the details form instead.
     }
   }
 
@@ -139,6 +177,7 @@ export class AuthService {
         role: data.user.role,
         userId: data.user.userId,
       });
+      if (data.user.role === 'student') await this.loadMyRecords();
       return { ok: true, role: data.user.role };
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Google sign-in cancelled or failed.';
@@ -162,12 +201,19 @@ export class AuthService {
   }
 
   signOut() {
+    this.profile.set(null);
+    this.myDuties.set([]);
     this.tokenSignal.set(null);
     this.googleAccessTokenSignal.set(null);
     this.session.set(null);
     firebaseSignOut(auth).catch(() => {});
   }
 }
+
+/** Student-only pages; signed-out visitors sign in first and come back afterwards. */
+export const studentGuard: CanActivateFn = (_route, state) =>
+  inject(AuthService).isStudent() ||
+  inject(Router).createUrlTree(['/login'], { queryParams: { role: 'student', returnUrl: state.url } });
 
 export const officerGuard: CanActivateFn = () => {
   const authService = inject(AuthService);

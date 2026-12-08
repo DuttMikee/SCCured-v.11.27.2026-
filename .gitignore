@@ -68,3 +68,13 @@ testem.log
 # System files
 .DS_Store
 Thumbs.db
+
+# Secrets: never commit real credentials (use .env.example as the template)
+.env
+.env.*
+!.env.example
+
+# Local backups and working documents
+/_ui_backup_original/
+/IT_EL5_FinalRequirement_SCcured.docx
+/backups/

@@ -30,6 +30,34 @@ export function isDatabaseConnectionError(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ECONNREFUSED' || code === 'ENOTFOUND' || code === 'ETIMEDOUT';
 }
 
+/**
+ * Turns common PostgreSQL setup problems into a message the user can act on.
+ * Returns null for errors that are not database setup problems.
+ */
+export function describeDatabaseSetupError(error: unknown): string | null {
+  const code = getCauseCode(error);
+  switch (code) {
+    case 'ECONNREFUSED':
+    case 'ENOTFOUND':
+    case 'ETIMEDOUT':
+    case 'ENOENT':
+      return 'Cannot connect to the database. Make sure PostgreSQL is running and the SQL_* settings in .env are correct.';
+    case '28P01':
+      return 'The database rejected the password. Check SQL_PASSWORD (or SUPABASE_DB_PASSWORD) in .env, then restart the server.';
+    case '28000':
+      return 'The database user is not allowed to connect. Check SQL_USER in .env.';
+    case '3D000':
+      return 'The database does not exist yet. Run "npm run db:init" to create it, then restart the server.';
+    case '42P01':
+    case '3F000':
+      return 'The database tables have not been created. Run "npm run db:init", then restart the server.';
+    case '42501':
+      return 'The database user does not have permission to read the SCcured tables.';
+    default:
+      return null;
+  }
+}
+
 function logSanitizedDbError(context: string, error: unknown): void {
   const code = getCauseCode(error);
   const msg = error instanceof Error ? error.message : String(error);
@@ -76,6 +104,7 @@ function isPastKey(dateKey: string): boolean {
   return target < today;
 }
 
+/** Background-safe: never throws, so callers may fire-and-forget (`void logAudit(...)`). */
 export async function logAudit(userId: string, action: string) {
   try {
     await db.insert(auditLogs).values({ userId, action: action.slice(0, 255) });
@@ -84,6 +113,7 @@ export async function logAudit(userId: string, action: string) {
   }
 }
 
+/** Background-safe: never throws, so callers may fire-and-forget (`void logSync(...)`). */
 export async function logSync(recordId: string, tableName: string, syncStatus = 'synced') {
   try {
     await db.insert(syncLogs).values({ recordId, tableName, syncStatus });
@@ -123,7 +153,7 @@ export async function getOrCreateFirebaseUser(uid: string, email: string) {
       })
       .returning();
 
-    await logAudit(inserted[0].userId, `FIREBASE_LOGIN:${inserted[0].role}`);
+    void logAudit(inserted[0].userId, `FIREBASE_LOGIN:${inserted[0].role}`);
     return inserted[0];
   } catch (error) {
     console.error('Failed to sync Firebase user:', error);
@@ -189,7 +219,7 @@ export async function claimBootstrapAdmin(password: string) {
       userRow = inserted[0];
     }
 
-    await logAudit(userRow.userId, 'ADMIN_BOOTSTRAP_CLAIMED');
+    void logAudit(userRow.userId, 'ADMIN_BOOTSTRAP_CLAIMED');
     return userRow;
   } catch (error) {
     console.error('Failed to claim admin password:', error);
@@ -212,7 +242,7 @@ export async function verifyUserCredentials(username: string, password: string, 
       }
       const rows = await db.select().from(users).where(eq(users.username, 'admin')).limit(1);
       if (rows[0]) {
-        await logAudit(rows[0].userId, 'ADMIN_LOGIN_ENV');
+        void logAudit(rows[0].userId, 'ADMIN_LOGIN_ENV');
         return rows[0];
       }
       const inserted = await db
@@ -229,7 +259,7 @@ export async function verifyUserCredentials(username: string, password: string, 
         })
         .returning();
       if (inserted[0]) {
-        await logAudit(inserted[0].userId, 'ADMIN_LOGIN_ENV');
+        void logAudit(inserted[0].userId, 'ADMIN_LOGIN_ENV');
         return inserted[0];
       }
     }
@@ -244,7 +274,7 @@ export async function verifyUserCredentials(username: string, password: string, 
     if (expectedRole && user.role !== expectedRole) return null;
     if (!verifyPasswordHash(password, user.passwordHash)) return null;
 
-    await logAudit(user.userId, `LOGIN_SUCCESS:${user.role}`);
+    void logAudit(user.userId, `LOGIN_SUCCESS:${user.role}`);
     return user;
   } catch (error) {
     logSanitizedDbError('Credential verification failed', error);
@@ -273,7 +303,7 @@ export async function signInNonAdminRole(identifier: string, role: 'student' | '
 
       if (existing[0]) {
         if (existing[0].role !== 'student' || existing[0].status !== 'active') return null;
-        await logAudit(existing[0].userId, 'ROLE_LOGIN:student');
+        void logAudit(existing[0].userId, 'ROLE_LOGIN:student');
         return existing[0];
       }
 
@@ -290,33 +320,23 @@ export async function signInNonAdminRole(identifier: string, role: 'student' | '
           status: 'active',
         })
         .returning();
-      await logAudit(inserted.userId, 'ROLE_LOGIN:student');
+      void logAudit(inserted.userId, 'ROLE_LOGIN:student');
       return inserted;
     }
 
+    // Officer in Charge: only existing, active officer accounts may sign in.
+    // (Previously any ID was accepted and silently became an officer account,
+    // including a student's own student number.)
     const existing = await db
       .select()
       .from(users)
-      .where(eq(users.username, clean))
+      .where(sql`lower(${users.username}) = lower(${clean})`)
       .limit(1);
 
-    if (existing[0]) {
-      if (existing[0].role === 'admin') return null;
-      await logAudit(existing[0].userId, `ROLE_LOGIN:${role}`);
-      return { ...existing[0], role };
-    }
-
-    const inserted = await db
-      .insert(users)
-      .values({
-        username: clean,
-        passwordHash: 'session_access',
-        role,
-        status: 'active',
-      })
-      .returning();
-    await logAudit(inserted[0].userId, `ROLE_LOGIN:${role}`);
-    return inserted[0];
+    const officer = existing[0];
+    if (!officer || officer.role !== 'officer' || officer.status !== 'active') return null;
+    void logAudit(officer.userId, `ROLE_LOGIN:${role}`);
+    return officer;
   } catch (error) {
     console.error('Role sign-in failed:', error);
     throw new Error('Authentication failed.', { cause: error });
@@ -383,7 +403,7 @@ export async function createPublicReservation(dateKey: string, fullName: string,
         })
         .returning();
       student = inserted[0];
-      await logSync(student.studentId, 'students');
+      void logSync(student.studentId, 'students');
     }
 
     // Find or create duty schedule for dateKey
@@ -407,7 +427,7 @@ export async function createPublicReservation(dateKey: string, fullName: string,
         })
         .returning();
       schedule = insertedSchedule[0];
-      await logSync(schedule.scheduleId, 'duty_schedules');
+      void logSync(schedule.scheduleId, 'duty_schedules');
     }
 
     const activeForSchedule = await db
@@ -444,8 +464,8 @@ export async function createPublicReservation(dateKey: string, fullName: string,
       })
       .returning();
 
-    await logSync(createdRes.reservationId, 'reservations');
-    await logSync(createdAtt.attendanceId, 'attendance');
+    void logSync(createdRes.reservationId, 'reservations');
+    void logSync(createdAtt.attendanceId, 'attendance');
 
     return { ok: true as const, reservationId: createdRes.reservationId };
   } catch (error) {
@@ -456,17 +476,17 @@ export async function createPublicReservation(dateKey: string, fullName: string,
 
 export async function getFullLibraryState() {
   try {
-    const studentRows = await db
+    const studentQuery = db
       .select()
       .from(students)
       .orderBy(students.fullName);
 
-    const scheduleRows = await db
+    const scheduleQuery = db
       .select()
       .from(dutySchedules)
       .orderBy(desc(dutySchedules.dutyDate));
 
-    const reservationRows = await db
+    const reservationQuery = db
       .select({
         reservationId: reservations.reservationId,
         studentId: reservations.studentId,
@@ -483,10 +503,18 @@ export async function getFullLibraryState() {
       .leftJoin(attendance, eq(attendance.reservationId, reservations.reservationId))
       .where(sql`${reservations.bookingStatus} <> 'cancelled'`);
 
-    const proofRows = await db
+    const proofQuery = db
       .select()
       .from(proofOfService)
       .orderBy(desc(proofOfService.submittedAt));
+
+    // Independent queries: run them together so the page waits for one round-trip, not four.
+    const [studentRows, scheduleRows, reservationRows, proofRows] = await Promise.all([
+      studentQuery,
+      scheduleQuery,
+      reservationQuery,
+      proofQuery,
+    ]);
 
     const proofsByAttendance = new Map<string, typeof proofRows>();
     for (const p of proofRows) {
@@ -545,8 +573,8 @@ export async function addStudentRecord(fullName: string, section: string, actorU
         section: section.trim(),
       })
       .returning();
-    await logAudit(actorUserId, `ADD_STUDENT:${inserted.studentId}`);
-    await logSync(inserted.studentId, 'students');
+    void logAudit(actorUserId, `ADD_STUDENT:${inserted.studentId}`);
+    void logSync(inserted.studentId, 'students');
     return inserted;
   } catch (error) {
     console.error('Add student failed:', error);
@@ -562,8 +590,8 @@ export async function updateStudentRecord(studentId: string, fullName: string, s
       .where(eq(students.studentId, studentId))
       .returning();
     if (updated) {
-      await logAudit(actorUserId, `UPDATE_STUDENT:${studentId}`);
-      await logSync(studentId, 'students');
+      void logAudit(actorUserId, `UPDATE_STUDENT:${studentId}`);
+      void logSync(studentId, 'students');
     }
     return updated ?? null;
   } catch (error) {
@@ -575,8 +603,8 @@ export async function updateStudentRecord(studentId: string, fullName: string, s
 export async function deleteStudentRecord(studentId: string, actorUserId: string) {
   try {
     await db.delete(students).where(eq(students.studentId, studentId));
-    await logAudit(actorUserId, `DELETE_STUDENT:${studentId}`);
-    await logSync(studentId, 'students', 'deleted');
+    void logAudit(actorUserId, `DELETE_STUDENT:${studentId}`);
+    void logSync(studentId, 'students', 'deleted');
     return true;
   } catch (error) {
     console.error('Delete student failed:', error);
@@ -599,7 +627,7 @@ export async function addAdminReservation(dateKey: string, studentId: string, ac
         .values({ dutyDate: dateKey, startTime: '08:00:00', endTime: '17:00:00', maxCapacity: 5, status: 'open' })
         .returning();
       schedule = created;
-      await logSync(schedule.scheduleId, 'duty_schedules');
+      void logSync(schedule.scheduleId, 'duty_schedules');
     }
 
     const active = await db
@@ -619,9 +647,9 @@ export async function addAdminReservation(dateKey: string, studentId: string, ac
       .values({ reservationId: createdRes.reservationId, renderedMinutes: 0 })
       .returning();
 
-    await logAudit(actorUserId, `ADD_BOOKING:${createdRes.reservationId}`);
-    await logSync(createdRes.reservationId, 'reservations');
-    await logSync(createdAtt.attendanceId, 'attendance');
+    void logAudit(actorUserId, `ADD_BOOKING:${createdRes.reservationId}`);
+    void logSync(createdRes.reservationId, 'reservations');
+    void logSync(createdAtt.attendanceId, 'attendance');
     return { ok: true as const, reservationId: createdRes.reservationId };
   } catch (error) {
     console.error('Admin booking failed:', error);
@@ -632,8 +660,8 @@ export async function addAdminReservation(dateKey: string, studentId: string, ac
 export async function deleteReservationRecord(reservationId: string, actorUserId: string) {
   try {
     await db.delete(reservations).where(eq(reservations.reservationId, reservationId));
-    await logAudit(actorUserId, `REMOVE_BOOKING:${reservationId}`);
-    await logSync(reservationId, 'reservations', 'deleted');
+    void logAudit(actorUserId, `REMOVE_BOOKING:${reservationId}`);
+    void logSync(reservationId, 'reservations', 'deleted');
     return true;
   } catch (error) {
     console.error('Remove booking failed:', error);
@@ -691,9 +719,9 @@ export async function recordAttendanceEvent(
       })
       .returning();
 
-    await logAudit(actorUserId, `ATTENDANCE_${kind.toUpperCase()}:${reservationId}`);
-    await logSync(att.attendanceId, 'attendance');
-    await logSync(proof.proofId, 'proof_of_service');
+    void logAudit(actorUserId, `ATTENDANCE_${kind.toUpperCase()}:${reservationId}`);
+    void logSync(att.attendanceId, 'attendance');
+    void logSync(proof.proofId, 'proof_of_service');
     return { ok: true as const };
   } catch (error) {
     console.error('Record attendance failed:', error);
@@ -718,11 +746,60 @@ export async function attachServiceProof(reservationId: string, photoUrl: string
         verificationStatus: 'verified',
       })
       .returning();
-    await logAudit(actorUserId, `UPLOAD_PROOF:${reservationId}`);
-    await logSync(proof.proofId, 'proof_of_service');
+    void logAudit(actorUserId, `UPLOAD_PROOF:${reservationId}`);
+    void logSync(proof.proofId, 'proof_of_service');
     return true;
   } catch (error) {
     console.error('Attach proof failed:', error);
     throw new Error('Failed to save duty photo.', { cause: error });
+  }
+}
+
+/**
+ * The signed-in student's own record and duty history, found by their student number
+ * (the username of a student session). Returns student: null when no record matches.
+ */
+export async function getStudentSelfService(studentNumber: string) {
+  try {
+    const [student] = await db
+      .select()
+      .from(students)
+      .where(sql`lower(${students.studentNumber}) = lower(${studentNumber.trim()})`)
+      .limit(1);
+    if (!student) return { student: null, duties: [] };
+
+    const rows = await db
+      .select({
+        reservationId: reservations.reservationId,
+        dutyDate: dutySchedules.dutyDate,
+        bookingStatus: reservations.bookingStatus,
+        timeIn: attendance.timeIn,
+        timeOut: attendance.timeOut,
+        renderedMinutes: attendance.renderedMinutes,
+      })
+      .from(reservations)
+      .innerJoin(dutySchedules, eq(reservations.scheduleId, dutySchedules.scheduleId))
+      .leftJoin(attendance, eq(attendance.reservationId, reservations.reservationId))
+      .where(and(eq(reservations.studentId, student.studentId), sql`${reservations.bookingStatus} <> 'cancelled'`))
+      .orderBy(desc(dutySchedules.dutyDate));
+
+    return {
+      student: {
+        id: student.studentId,
+        studentNumber: student.studentNumber,
+        name: student.fullName,
+        section: student.section,
+      },
+      duties: rows.map((r) => ({
+        id: r.reservationId,
+        date: r.dutyDate,
+        in: r.timeIn ? new Date(r.timeIn).toTimeString().slice(0, 5) : null,
+        out: r.timeOut ? new Date(r.timeOut).toTimeString().slice(0, 5) : null,
+        hours: r.timeOut && r.renderedMinutes ? Math.round((r.renderedMinutes / 60) * 100) / 100 : 0,
+      })),
+    };
+  } catch (error) {
+    logSanitizedDbError('Student self-service lookup failed', error);
+    throw new Error('Could not load your duty records.', { cause: error });
   }
 }

@@ -3,33 +3,84 @@ import { Router } from '@angular/router';
 import { IonMenu } from '@ionic/angular/lazy';
 import { AuthService } from './auth.service';
 
+interface NavLink {
+  title: string;
+  url: string;
+  icon: string;
+}
+
+interface NavGroup {
+  label: string;
+  links: NavLink[];
+}
+
 @Component({
   selector: 'app-root',
   standalone: false,
   template: `
   <ion-app>
-    <ion-menu #mainMenu contentId="main">
-      <ion-content>
-        <ion-list lines="none">
-          @if (auth.session(); as session) {
-            <ion-item><ion-label>{{ auth.isAdmin() ? 'Admin' : auth.isOfficer() ? 'Officer in Charge' : 'Student' }} · {{ session.id }}</ion-label></ion-item>
-          }
-          @for (l of links; track l.url) {
-            <ion-menu-toggle auto-hide="false">
-              <ion-item [routerLink]="l.url" routerDirection="root" detail="false" (click)="closeMenu()">
-                <ion-label>{{ l.title }}</ion-label>
-              </ion-item>
-            </ion-menu-toggle>
-          }
-          @if (auth.session()) {
-            <ion-menu-toggle>
-              <ion-item button (click)="signOut()"><ion-label>Sign out</ion-label></ion-item>
-            </ion-menu-toggle>
-          }
-        </ion-list>
-      </ion-content>
-    </ion-menu>
-    <ion-router-outlet id="main"></ion-router-outlet>
+    <ion-split-pane contentId="main" when="lg">
+      <ion-menu #mainMenu contentId="main" class="app-menu" type="overlay">
+        <ion-content>
+          <nav class="menu-inner" aria-label="Main navigation">
+            <div class="menu-brand">
+              <img src="assets/icon/sccured-128.png" alt="" />
+              <div>
+                <strong>SCcured</strong>
+                <span>PLV Library Duty</span>
+              </div>
+            </div>
+
+            @if (auth.session(); as session) {
+              <div class="menu-user">
+                <span class="avatar" aria-hidden="true">{{ initials(auth.profile()?.name ?? session.id) }}</span>
+                <div>
+                  <strong>{{ auth.profile()?.name ?? session.id }}</strong>
+                  <span>{{ roleLabel }}{{ auth.profile() ? ' · ' + auth.profile()!.studentNumber : '' }}</span>
+                </div>
+              </div>
+            }
+
+            @for (group of groups; track group.label) {
+              <div class="menu-section">{{ group.label }}</div>
+              @for (l of group.links; track l.url) {
+                <a class="menu-link"
+                   [routerLink]="l.url"
+                   routerLinkActive="active"
+                   [routerLinkActiveOptions]="{ exact: true }"
+                   ariaCurrentWhenActive="page"
+                   routerDirection="root"
+                   (click)="closeMenu()">
+                  <ion-icon [name]="l.icon" aria-hidden="true"></ion-icon>
+                  <span>{{ l.title }}</span>
+                </a>
+              }
+            }
+
+            <div class="menu-spacer"></div>
+
+            <div class="menu-foot">
+              @if (auth.session()) {
+                <a class="menu-link" routerLink="/login" routerLinkActive="active" (click)="closeMenu()">
+                  <ion-icon name="swap-horizontal-outline" aria-hidden="true"></ion-icon>
+                  <span>Switch role</span>
+                </a>
+                <button type="button" class="menu-link danger" (click)="signOut()">
+                  <ion-icon name="log-out-outline" aria-hidden="true"></ion-icon>
+                  <span>Sign out</span>
+                </button>
+              } @else {
+                <a class="menu-link" routerLink="/login" routerLinkActive="active" (click)="closeMenu()">
+                  <ion-icon name="log-in-outline" aria-hidden="true"></ion-icon>
+                  <span>Sign in</span>
+                </a>
+              }
+            </div>
+          </nav>
+        </ion-content>
+      </ion-menu>
+      <ion-router-outlet id="main"></ion-router-outlet>
+    </ion-split-pane>
   </ion-app>`,
 })
 export class AppComponent {
@@ -54,24 +105,57 @@ export class AppComponent {
     this.router.navigateByUrl('/login');
   }
 
-  get links() {
-    return [
-      { title: 'Home', url: '/home' },
-      { title: 'Reserve duty', url: '/reserve' },
-      { title: 'Capstone catalog', url: '/capstones' },
-      ...(this.auth.isAdmin() ? [
-        { title: 'Manage students', url: '/admin/students' },
-        { title: 'Manage schedule', url: '/admin/schedule' },
-        { title: 'Service records', url: '/admin/records' },
-        { title: 'Analytics & Google Sheets', url: '/analytics' },
-      ] : []),
-      ...(this.auth.isOfficer() ? [
-        { title: 'Officer dashboard', url: '/officer/dashboard' },
-        { title: 'Manage attendance', url: '/attendance' },
-        { title: 'Duty schedule', url: '/officer/schedule' },
-        { title: 'Analytics & Google Sheets', url: '/analytics' },
-      ] : []),
-      { title: 'Log-in / Switch role', url: '/login' },
-    ];
+  get roleLabel() {
+    return this.auth.isAdmin() ? 'Administrator' : this.auth.isOfficer() ? 'Officer in Charge' : 'Student';
+  }
+
+  initials(id: string) {
+    const parts = id.trim().split(/[\s._@-]+/).filter(Boolean);
+    return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || '?';
+  }
+
+  /** Navigation is grouped by role so each user sees their own workspace first. */
+  get groups(): NavGroup[] {
+    const student: NavGroup = {
+      label: this.auth.isAdmin() || this.auth.isOfficer() ? 'Student site' : 'Library duty',
+      links: [
+        { title: 'Home', url: '/home', icon: 'home-outline' },
+        ...(this.auth.isStudent() ? [{ title: 'My duties', url: '/my-duties', icon: 'person-outline' }] : []),
+        { title: 'Reserve duty', url: '/reserve', icon: 'calendar-outline' },
+        { title: 'Capstone catalog', url: '/capstones', icon: 'library-outline' },
+      ],
+    };
+
+    if (this.auth.isAdmin()) {
+      return [
+        {
+          label: 'Administration',
+          links: [
+            { title: 'Students', url: '/admin/students', icon: 'people-outline' },
+            { title: 'Schedule', url: '/admin/schedule', icon: 'calendar-number-outline' },
+            { title: 'Service records', url: '/admin/records', icon: 'ribbon-outline' },
+            { title: 'Analytics', url: '/analytics', icon: 'bar-chart-outline' },
+          ],
+        },
+        student,
+      ];
+    }
+
+    if (this.auth.isOfficer()) {
+      return [
+        {
+          label: 'Officer in Charge',
+          links: [
+            { title: 'Dashboard', url: '/officer/dashboard', icon: 'grid-outline' },
+            { title: 'Attendance', url: '/officer/attendance', icon: 'camera-outline' },
+            { title: 'Duty schedule', url: '/officer/schedule', icon: 'calendar-number-outline' },
+            { title: 'Analytics', url: '/analytics', icon: 'bar-chart-outline' },
+          ],
+        },
+        student,
+      ];
+    }
+
+    return [student];
   }
 }

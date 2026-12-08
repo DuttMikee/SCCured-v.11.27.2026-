@@ -4,16 +4,20 @@ import { Component, Input } from '@angular/core';
   selector: 'app-header',
   standalone: false,
   template: `
-  <ion-header class="plv-header">
+  <ion-header class="app-header ion-no-border">
     <ion-toolbar>
-      <ion-menu-button slot="start"></ion-menu-button>
-      <ion-title>{{ title }}</ion-title>
+      <ion-buttons slot="start">
+        <ion-menu-button aria-label="Open menu"></ion-menu-button>
+      </ion-buttons>
+      <div class="titles">
+        <span class="t1">{{ title }}</span>
+        <span class="t2">PLV · Student Library Duty Social Contract</span>
+      </div>
       <div slot="end" class="logos">
-        <img src="assets/logo.png" alt="" onerror="this.style.display='none'" />
-        <img src="assets/icon/favicon.png" alt="PLV seal" class="seal" />
+        <img src="assets/icon/sccured-128.png" alt="SCcured logo" />
+        <img src="assets/plvlogo-128.png" alt="Pamantasan ng Lungsod ng Valenzuela seal" />
       </div>
     </ion-toolbar>
-    <div class="sub">PLV • Student Library Duty Social Contract</div>
   </ion-header>`,
 })
 export class AppHeader { @Input() title = ''; }
@@ -23,12 +27,14 @@ export class AppHeader { @Input() title = ''; }
   standalone: false,
   template: `
   <footer class="plv-footer">
-    <div class="row">
-      <img src="assets/icon/favicon.png" alt="PLV seal" class="seal" />
-      <strong>Pamantasan ng Lungsod ng Valenzuela</strong>
+    <div class="brand">
+      <img src="assets/plvlogo-128.png" alt="" />
+      <div>
+        <strong>Pamantasan ng Lungsod ng Valenzuela</strong>
+        <span>University Library · Student Library Duty Social Contract</span>
+      </div>
     </div>
-    <p>PLV • Student Library Duty Social Contract</p>
-    <a routerLink="/login">Student services</a>
+    <a routerLink="/reserve">Reserve a duty slot</a>
   </footer>`,
 })
 export class AppFooter {}

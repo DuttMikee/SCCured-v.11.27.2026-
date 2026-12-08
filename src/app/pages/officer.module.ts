@@ -5,11 +5,12 @@ import { RouterModule } from '@angular/router';
 import { IonicModule } from '@ionic/angular/lazy';
 import { SharedPublicModule } from '../shared/shared-public.module';
 import { AttendancePage } from './attendance.page';
+import { LiveClockComponent } from './live-clock.component';
 import { OfficerDashboardPage } from './officer-dashboard.page';
 import { OfficerSchedulePage } from './officer-schedule.page';
 
 @NgModule({
-  declarations: [OfficerDashboardPage, OfficerSchedulePage, AttendancePage],
+  declarations: [OfficerDashboardPage, OfficerSchedulePage, AttendancePage, LiveClockComponent],
   imports: [
     CommonModule,
     FormsModule,
