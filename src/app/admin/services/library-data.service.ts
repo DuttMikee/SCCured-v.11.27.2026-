@@ -326,6 +326,7 @@ export class LibraryDataService {
   }
 
   async addBooking(key: string, studentId: string): Promise<boolean> {
+    if (!this.auth.isOfficer()) return false;
     const date = fromKey(key);
     if (
       !Number.isFinite(date.getTime()) ||
@@ -396,6 +397,7 @@ export class LibraryDataService {
   }
 
   async removeBooking(dutyId: string): Promise<boolean> {
+    if (!this.auth.isOfficer()) return false;
     const before = { students: this.students, duties: this.duties };
     this.applyLocal(this.students, this.duties.filter((d) => d.id !== dutyId));
     try {

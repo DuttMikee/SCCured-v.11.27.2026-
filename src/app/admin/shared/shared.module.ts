@@ -4,12 +4,12 @@ import { IonicModule } from '@ionic/angular/lazy';
 
 import { AppHeaderComponent } from './app-header/app-header.component';
 import { AppFooterComponent } from './app-footer/app-footer.component';
-import { StudentSearchComponent } from './student-search/student-search.component';
+import { StudentSearchModule } from './student-search/student-search.module';
 
 @NgModule({
-  declarations: [AppHeaderComponent, AppFooterComponent, StudentSearchComponent],
-  imports: [CommonModule, IonicModule],
-  exports: [AppHeaderComponent, AppFooterComponent, StudentSearchComponent],
+  declarations: [AppHeaderComponent, AppFooterComponent],
+  imports: [CommonModule, IonicModule, StudentSearchModule],
+  exports: [AppHeaderComponent, AppFooterComponent, StudentSearchModule],
 })
 export class SharedModule {}
 

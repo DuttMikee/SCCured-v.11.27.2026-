@@ -7,7 +7,7 @@
         <div class="head-text">
           <span class="eyebrow">Library administration</span>
           <h1 class="page-title">Duty schedule</h1>
-          <p class="page-sub">Review daily reservations and add students to open duty slots.</p>
+          <p class="page-sub">Review daily reservations. Officers in Charge manage student duty assignments.</p>
         </div>
       </div>
 
@@ -83,33 +83,12 @@
                   <small>{{ b.student.section }}</small>
                 </div>
               </div>
-              <button type="button" class="icon-btn danger" [attr.aria-label]="'Remove ' + b.student.name + ' from this day'" title="Remove booking" (click)="removeBooking(b.duty.id)">
-                <ion-icon name="close"></ion-icon>
-              </button>
             </li>
             <li *ngIf="booked.length === 0" class="empty-state">
               <ion-icon name="calendar-clear-outline"></ion-icon>
               <span>No students booked for this day.</span>
             </li>
           </ul>
-
-          <div class="add-box">
-            <label class="field-label" for="add-student">Add a student</label>
-            <app-student-search
-              inputId="add-student"
-              ariaLabel="Search for a student to add"
-              placeholder="Search by name or section"
-              disabledPlaceholder="This day is full"
-              [students]="available"
-              [disabled]="free === 0"
-              [(value)]="pickedStudentId"
-            ></app-student-search>
-
-            <ion-button expand="block" [disabled]="isAdding || pickedStudentId === null || free === 0" (click)="addStudent()">
-              <ion-icon slot="start" name="add"></ion-icon>
-              Add to {{ selectedDate | date: 'd MMM' }}
-            </ion-button>
-          </div>
         </aside>
       </div>
     </main>

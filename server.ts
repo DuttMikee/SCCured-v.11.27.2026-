@@ -330,7 +330,7 @@ app.delete('/api/students/:id', requireAuth, requireRole('admin'), async (req: A
   }
 });
 
-app.post('/api/reservations', requireAuth, requireRole('admin'), async (req: AuthRequest, res) => {
+app.post('/api/reservations', requireAuth, requireRole('officer'), async (req: AuthRequest, res) => {
   const dateKey = typeof req.body?.dateKey === 'string' ? req.body.dateKey.trim() : '';
   const studentId = typeof req.body?.studentId === 'string' ? req.body.studentId.trim() : '';
   if (!dateKey || !studentId) {
@@ -350,7 +350,7 @@ app.post('/api/reservations', requireAuth, requireRole('admin'), async (req: Aut
   }
 });
 
-app.delete('/api/reservations/:id', requireAuth, requireRole('admin'), async (req: AuthRequest, res) => {
+app.delete('/api/reservations/:id', requireAuth, requireRole('officer'), async (req: AuthRequest, res) => {
   const id = String(req.params['id'] || '');
   if (!id) {
     res.status(400).json({ error: 'Reservation ID is required.' });

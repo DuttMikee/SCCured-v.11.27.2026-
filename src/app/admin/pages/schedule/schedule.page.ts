@@ -3,7 +3,6 @@ import {
   LibraryDataService,
   SEATS_PER_SLOT,
   SLOT_LABEL,
-  Student,
   fromKey,
   toKey,
 } from '../../services/library-data.service';
@@ -32,8 +31,6 @@ export class SchedulePage implements OnInit {
   selectedKey = '';
   blanks: number[] = [];
   cells: DayCell[] = [];
-  pickedStudentId: string | null = null;
-  isAdding = false;
 
   constructor(public data: LibraryDataService) {
     effect(() => {
@@ -89,9 +86,6 @@ export class SchedulePage implements OnInit {
   select(c: DayCell) {
     if (c.off || c.past) return;
     this.selectedKey = c.key;
-    if (this.pickedStudentId !== null && this.data.isBooked(c.key, this.pickedStudentId)) {
-      this.pickedStudentId = null;
-    }
   }
 
   // ----- selected day panel -----
@@ -109,36 +103,6 @@ export class SchedulePage implements OnInit {
 
   get free(): number {
     return this.seats - this.bookedCount;
-  }
-
-  private availableCache?: { key: string; students: Student[]; list: Student[] };
-
-  /** Students not yet booked on the selected day (cached until the day or data changes). */
-  get available(): Student[] {
-    const key = this.selectedKey + '|' + this.data.revision();
-    const c = this.availableCache;
-    if (c && c.key === key && c.students === this.data.students) return c.list;
-    const list = this.data.students.filter((s) => !this.data.isBooked(this.selectedKey, s.id));
-    this.availableCache = { key, students: this.data.students, list };
-    return list;
-  }
-
-  async addStudent() {
-    if (this.isAdding || this.pickedStudentId == null) return;
-    this.isAdding = true;
-    try {
-      if (await this.data.addBooking(this.selectedKey, this.pickedStudentId)) {
-        this.pickedStudentId = null;
-        this.build();
-      }
-    } finally {
-      this.isAdding = false;
-    }
-  }
-
-  async removeBooking(dutyId: string) {
-    await this.data.removeBooking(dutyId);
-    this.build();
   }
 
   trackByStudent(_: number, s: { id: string }) {
