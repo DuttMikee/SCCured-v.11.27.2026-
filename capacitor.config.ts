@@ -13,7 +13,9 @@ const config: CapacitorConfig = {
   appId: 'io.ionic.starter',
   appName: 'SCcured',
   webDir: 'www',
-  ...(devServerUrl ? { server: { url: devServerUrl, cleartext: true } } : {}),
+  server: devServerUrl
+    ? { url: devServerUrl, cleartext: true }
+    : { androidScheme: 'http', cleartext: true },
 };
 
 export default config;

@@ -6,6 +6,7 @@ import {
   signInWithPopup,
   signOut as firebaseSignOut,
 } from 'firebase/auth';
+import { apiUrl, isNativeApp } from './api-url';
 import { auth, googleAuthProvider } from './firebase';
 
 export type Role = 'student' | 'officer' | 'admin';
@@ -74,9 +75,17 @@ export class AuthService {
     }
   }
 
+  private unreachableError(): string {
+    return isNativeApp()
+      ? `Can't reach the SCcured API server at ${apiUrl('')}. Start "npm run api" on your server and set its address below.`
+      : 'Can\'t reach the SCcured server. Make sure "npm run dev:live" is running, then try again.';
+  }
+
   private async readErrorMessage(res: Response, fallback: string): Promise<string> {
     if (res.status === 404) {
-      return 'The SCcured server isn\'t running. In the project folder run "npm run dev:live", then open http://localhost:4200.';
+      return isNativeApp()
+        ? `The SCcured API was not found at ${apiUrl('')}. Check the API server address below.`
+        : 'The SCcured server isn\'t running. In the project folder run "npm run dev:live", then open http://localhost:4200.';
     }
     const data = await res.json().catch(() => null);
     if (data && typeof data === 'object' && typeof (data as { error?: unknown }).error === 'string') {
@@ -84,22 +93,31 @@ export class AuthService {
     }
     // No JSON error body: the dev server answered for an API server that is not running or crashed.
     if (res.status >= 500 || data === null) {
-      return 'The SCcured API server is not responding. Start it with "npm run api" (or use "npm run dev:live") and check that terminal for errors.';
+      return isNativeApp()
+        ? `The SCcured API server at ${apiUrl('')} is not responding.`
+        : 'The SCcured API server is not responding. Start it with "npm run api" (or use "npm run dev:live") and check that terminal for errors.';
     }
     return fallback;
   }
 
   async getBootstrapStatus(): Promise<{ adminClaimed: boolean; usesEnvPasscode: boolean }> {
-    const res = await fetch('/api/auth/bootstrap');
-    if (!res.ok) {
-      throw new Error(await this.readErrorMessage(res, 'Unable to check admin setup status.'));
+    try {
+      const res = await fetch(apiUrl('/api/auth/bootstrap'));
+      if (!res.ok) {
+        throw new Error(await this.readErrorMessage(res, 'Unable to check admin setup status.'));
+      }
+      return res.json();
+    } catch (err: unknown) {
+      if (err instanceof TypeError) {
+        throw new Error(this.unreachableError());
+      }
+      throw err;
     }
-    return res.json();
   }
 
   async claimAdminPassword(password: string): Promise<{ ok: boolean; error?: string }> {
     try {
-      const res = await fetch('/api/auth/claim-admin', {
+      const res = await fetch(apiUrl('/api/auth/claim-admin'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password }),
@@ -112,7 +130,7 @@ export class AuthService {
       this.session.set({ id: data.user.username, role: data.user.role, userId: data.user.userId });
       return { ok: true };
     } catch {
-      return { ok: false, error: 'Can\'t reach the SCcured server. Make sure "npm run dev:live" is running, then try again.' };
+      return { ok: false, error: this.unreachableError() };
     }
   }
 
@@ -122,7 +140,7 @@ export class AuthService {
     password = ''
   ): Promise<{ ok: boolean; error?: string }> {
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role, identity, password }),
@@ -136,7 +154,7 @@ export class AuthService {
       if (data.user.role === 'student') await this.loadMyRecords();
       return { ok: true };
     } catch {
-      return { ok: false, error: 'Can\'t reach the SCcured server. Make sure "npm run dev:live" is running, then try again.' };
+      return { ok: false, error: this.unreachableError() };
     }
   }
 
@@ -144,7 +162,7 @@ export class AuthService {
   async loadMyRecords(): Promise<void> {
     if (!this.isStudent() || !this.tokenSignal()) return;
     try {
-      const res = await fetch('/api/me', { headers: this.authHeaders() });
+      const res = await fetch(apiUrl('/api/me'), { headers: this.authHeaders() });
       if (!res.ok) return;
       const data = (await res.json()) as { student: StudentProfile | null; duties: StudentDuty[] };
       this.profile.set(data.student);
@@ -165,7 +183,7 @@ export class AuthService {
       const cred = await signInWithPopup(auth, googleAuthProvider);
       const oauthCred = GoogleAuthProvider.credentialFromResult(cred);
       const idToken = await cred.user.getIdToken();
-      const res = await fetch('/api/auth/firebase', {
+      const res = await fetch(apiUrl('/api/auth/firebase'), {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${idToken}`,
@@ -207,7 +225,7 @@ export class AuthService {
         return { ok: false, error: 'Google Sheets permission was not granted.' };
       }
       const idToken = await cred.user.getIdToken();
-      const res = await fetch('/api/auth/firebase', {
+      const res = await fetch(apiUrl('/api/auth/firebase'), {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${idToken}`,

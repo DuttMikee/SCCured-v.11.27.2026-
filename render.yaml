@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: sccured-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: SUPABASE_DB_HOST
+        sync: false
+      - key: SUPABASE_DB_PORT
+        value: 5432
+      - key: SUPABASE_DB_NAME
+        value: postgres
+      - key: SUPABASE_DB_USER
+        sync: false
+      - key: SUPABASE_DB_PASSWORD
+        sync: false
+      - key: SUPABASE_DB_SSL
+        value: "true"
+      - key: ADMIN_PASSCODE
+        sync: false
+      - key: ADMIN_EMAIL
+        value: jmromanillos34@gmail.com,francescamargaretteguial@gmail.com
+      - key: OFFICER_EMAILS
+        value: agustinesimpao@gmail.com
+      - key: SESSION_SECRET
+        generateValue: true

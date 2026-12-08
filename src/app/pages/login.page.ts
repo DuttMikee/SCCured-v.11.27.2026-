@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { apiUrl, getConfiguredApiBaseUrl, isNativeApp, setConfiguredApiBaseUrl } from '../api-url';
 import { AuthService, Role } from '../auth.service';
 
 @Component({
@@ -124,6 +125,21 @@ import { AuthService, Role } from '../auth.service';
         }
 
         <p class="muted center small">Students: sign in with your student number to reserve a duty slot.</p>
+
+        @if (nativeApp) {
+          <form class="card" [formGroup]="serverForm" (ngSubmit)="saveServerUrl()">
+            <div class="form-group">
+              <label for="api-server-url">API server URL (Android app)</label>
+              <input id="api-server-url" formControlName="apiUrl" class="field" type="url"
+                     placeholder="http://192.168.1.244:3000" autocomplete="off" />
+              <p class="hint">Emulator default: http://10.0.2.2:3000 · Real phone: http://&lt;PC-IP&gt;:3000 or https://your-api-url</p>
+            </div>
+            @if (serverSaved()) {
+              <div class="alert success" role="status"><ion-icon name="checkmark-circle-outline"></ion-icon><div>{{ serverSaved() }}</div></div>
+            }
+            <ion-button type="submit" fill="outline" expand="block">Save &amp; connect</ion-button>
+          </form>
+        }
       </section>
       <app-footer></app-footer>
     </div>
@@ -146,6 +162,12 @@ export class LoginPage implements OnInit {
   error = signal('');
   isSigningIn = signal(false);
   needsClaim = signal(false);
+  nativeApp = isNativeApp();
+  serverSaved = signal('');
+
+  serverForm = new FormGroup({
+    apiUrl: new FormControl(getConfiguredApiBaseUrl() || (isNativeApp() ? apiUrl('') : ''), { nonNullable: true }),
+  });
 
   loginForm = new FormGroup({
     role: new FormControl<Role>(this.initialRole, { nonNullable: true }),
@@ -158,6 +180,11 @@ export class LoginPage implements OnInit {
   });
 
   async ngOnInit() {
+    await this.checkServer();
+  }
+
+  async checkServer() {
+    this.error.set('');
     try {
       const status = await this.auth.getBootstrapStatus();
       this.needsClaim.set(!status.adminClaimed);
@@ -166,6 +193,15 @@ export class LoginPage implements OnInit {
       if (err instanceof Error && err.message) {
         this.error.set(err.message);
       }
+    }
+  }
+
+  async saveServerUrl() {
+    this.serverSaved.set('');
+    setConfiguredApiBaseUrl(this.serverForm.controls.apiUrl.value);
+    await this.checkServer();
+    if (!this.error()) {
+      this.serverSaved.set(`Connected to ${apiUrl('')}`);
     }
   }
 

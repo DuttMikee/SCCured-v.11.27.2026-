@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
+import { apiUrl } from '../api-url';
 import { AuthService } from '../auth.service';
 
 interface WarehouseSectionRow {
@@ -321,7 +322,7 @@ export class AnalyticsPage implements OnInit {
     this.isLoading.set(true);
     this.error.set('');
     try {
-      const res = await fetch('/api/analytics/overview', {
+      const res = await fetch(apiUrl('/api/analytics/overview'), {
         headers: this.auth.authHeaders(),
       });
       const body = await res.json();
@@ -343,7 +344,7 @@ export class AnalyticsPage implements OnInit {
     this.error.set('');
     this.statusMessage.set('');
     try {
-      const res = await fetch('/api/analytics/etl', {
+      const res = await fetch(apiUrl('/api/analytics/etl'), {
         method: 'POST',
         headers: this.auth.authHeaders(),
       });
@@ -370,7 +371,7 @@ export class AnalyticsPage implements OnInit {
     this.error.set('');
     this.statusMessage.set('');
     try {
-      const res = await fetch('/api/analytics/sync', {
+      const res = await fetch(apiUrl('/api/analytics/sync'), {
         method: 'POST',
         headers: this.auth.authHeaders(),
       });
@@ -414,7 +415,7 @@ export class AnalyticsPage implements OnInit {
     this.error.set('');
     this.statusMessage.set('');
     try {
-      const res = await fetch('/api/analytics/export-sheets', {
+      const res = await fetch(apiUrl('/api/analytics/export-sheets'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

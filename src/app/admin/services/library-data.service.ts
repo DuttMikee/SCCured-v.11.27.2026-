@@ -1,6 +1,7 @@
 import { Injectable, effect, inject, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs/operators';
+import { apiUrl } from '../../api-url';
 import { AuthService } from '../../auth.service';
 
 export interface Student {
@@ -155,7 +156,7 @@ export class LibraryDataService {
   async refreshPublicSummary(): Promise<void> {
     if (typeof fetch !== 'function') return;
     try {
-      const res = await fetch('/api/public/summary');
+      const res = await fetch(apiUrl('/api/public/summary'));
       if (!res.ok) return;
       const data = (await res.json()) as { seatsByDate?: Record<string, number> };
       if (data.seatsByDate) {
@@ -174,7 +175,7 @@ export class LibraryDataService {
     this.isLoading.set(true);
     this.error.set(null);
     try {
-      const res = await fetch('/api/library/state', {
+      const res = await fetch(apiUrl('/api/library/state'), {
         headers: this.auth.authHeaders(),
       });
       if (!res.ok) {
@@ -238,7 +239,7 @@ export class LibraryDataService {
     const cleanSection = section.trim();
     if (!cleanName || !cleanSection) return false;
     try {
-      const res = await fetch('/api/students', {
+      const res = await fetch(apiUrl('/api/students'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...this.auth.authHeaders() },
         body: JSON.stringify({ name: cleanName, section: cleanSection }),
@@ -258,7 +259,7 @@ export class LibraryDataService {
       this.duties
     );
     try {
-      const res = await fetch(`/api/students/${encodeURIComponent(id)}`, {
+      const res = await fetch(apiUrl(`/api/students/${encodeURIComponent(id)}`), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...this.auth.authHeaders() },
         body: JSON.stringify({ name: name.trim(), section: section.trim() }),
@@ -282,7 +283,7 @@ export class LibraryDataService {
       this.duties.filter((d) => d.studentId !== id)
     );
     try {
-      const res = await fetch(`/api/students/${encodeURIComponent(id)}`, {
+      const res = await fetch(apiUrl(`/api/students/${encodeURIComponent(id)}`), {
         method: 'DELETE',
         headers: this.auth.authHeaders(),
       });
@@ -339,7 +340,7 @@ export class LibraryDataService {
     }
     if (this.seatsBooked(key) >= SEATS_PER_SLOT || this.isBooked(key, studentId)) return false;
     try {
-      const res = await fetch('/api/reservations', {
+      const res = await fetch(apiUrl('/api/reservations'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...this.auth.authHeaders() },
         body: JSON.stringify({ dateKey: key, studentId }),
@@ -370,7 +371,7 @@ export class LibraryDataService {
     }
     const dateKey = toKey(date);
     try {
-      const res = await fetch('/api/me/reserve', {
+      const res = await fetch(apiUrl('/api/me/reserve'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...this.auth.authHeaders() },
         body: JSON.stringify({ dateKey }),
@@ -401,7 +402,7 @@ export class LibraryDataService {
     const before = { students: this.students, duties: this.duties };
     this.applyLocal(this.students, this.duties.filter((d) => d.id !== dutyId));
     try {
-      const res = await fetch(`/api/reservations/${encodeURIComponent(dutyId)}`, {
+      const res = await fetch(apiUrl(`/api/reservations/${encodeURIComponent(dutyId)}`), {
         method: 'DELETE',
         headers: this.auth.authHeaders(),
       });
@@ -420,7 +421,7 @@ export class LibraryDataService {
   async recordAttendance(reservationId: string, kind: 'in' | 'out', photo: string): Promise<boolean> {
     if (!photo) return false;
     try {
-      const res = await fetch(`/api/attendance/${encodeURIComponent(reservationId)}/check`, {
+      const res = await fetch(apiUrl(`/api/attendance/${encodeURIComponent(reservationId)}/check`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...this.auth.authHeaders() },
         body: JSON.stringify({ kind, photo }),
@@ -476,7 +477,7 @@ export class LibraryDataService {
 
   async setPhoto(dutyId: string, dataUrl: string): Promise<boolean> {
     try {
-      const res = await fetch(`/api/proofs/${encodeURIComponent(dutyId)}`, {
+      const res = await fetch(apiUrl(`/api/proofs/${encodeURIComponent(dutyId)}`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...this.auth.authHeaders() },
         body: JSON.stringify({ photo: dataUrl }),
