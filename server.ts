@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
 import {
   addAdminReservation,
@@ -445,13 +446,21 @@ app.post('/api/analytics/export-sheets', requireAuth, requireRole('admin', 'offi
   }
 });
 
+const indexHtmlPath = path.join(wwwDir, 'index.html');
 app.use(express.static(wwwDir));
 app.use((req, res, next) => {
   if (req.method !== 'GET' || req.path.startsWith('/api/')) {
     next();
     return;
   }
-  res.sendFile(path.join(wwwDir, 'index.html'));
+  if (!fs.existsSync(indexHtmlPath)) {
+    res
+      .status(503)
+      .type('text/plain')
+      .send('Frontend build (www/index.html) not found. Run "npm run build" first, or use "npm run dev:live" and open http://localhost:4200.');
+    return;
+  }
+  res.sendFile(indexHtmlPath);
 });
 
 app.listen(port, '0.0.0.0', () => {

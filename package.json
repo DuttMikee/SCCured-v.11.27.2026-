@@ -7,6 +7,8 @@
     "ng": "ng",
     "start": "tsx server.ts",
     "api": "tsx server.ts",
+    "serve": "node scripts/dev-live.mjs",
+    "ionic:serve": "node scripts/dev-live.mjs",
     "dev:live": "node scripts/dev-live.mjs",
     "db:init": "node scripts/db-init.mjs",
     "db:init:mysql": "node scripts/mysql-init.mjs",
