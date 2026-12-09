@@ -208,6 +208,13 @@ export class AuthService {
       });
       return { ok: true, role: data.user.role };
     } catch (err: unknown) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (isNativeApp() && (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment')) {
+        return {
+          ok: false,
+          error: 'Google sign-in popup is blocked in the Android WebView. Sign in with your Staff ID or Admin password instead.',
+        };
+      }
       const msg = err instanceof Error ? err.message : 'Google sign-in cancelled or failed.';
       return { ok: false, error: msg };
     }
@@ -243,6 +250,13 @@ export class AuthService {
       this.googleAccessTokenSignal.set(oauthCred.accessToken);
       return { ok: true };
     } catch (err: unknown) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (isNativeApp() && (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment')) {
+        return {
+          ok: false,
+          error: 'Google sign-in popup is blocked in the Android WebView. Sign in with your Staff ID or Admin password instead.',
+        };
+      }
       const msg = err instanceof Error ? err.message : 'Google sign-in cancelled or failed.';
       return { ok: false, error: msg };
     }
